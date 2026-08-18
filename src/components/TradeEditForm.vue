@@ -1,10 +1,10 @@
 <template>
   <div class="trade-edit-form">
     <div class="form-header mb-lg">
-      <div class="header-icon">✏️</div>
+      <div class="header-icon">{{ copyMode ? '📋' : '✏️' }}</div>
       <div class="header-text">
-        <h3>Edit Trade — {{ formData.symbol }}</h3>
-        <p>Modify trade details, exits, and event history</p>
+        <h3>{{ copyMode ? 'Copy Trade' : 'Edit Trade' }} — {{ formData.symbol }}</h3>
+        <p>{{ copyMode ? 'Edit values and save as a new trade entry' : 'Modify trade details, exits, and event history' }}</p>
       </div>
     </div>
 
@@ -225,14 +225,15 @@
       </div>
 
       <div class="form-actions mt-2xl" style="justify-content: space-between;">
-        <button type="button" @click="handleDelete" class="btn btn-danger-outline" style="border: 1px solid var(--color-loss); color: var(--color-loss); background: transparent; transition: all 0.2s;" onmouseover="this.style.background='var(--color-loss-bg)'" onmouseout="this.style.background='transparent'">
+        <button v-if="!copyMode" type="button" @click="handleDelete" class="btn btn-danger-outline" style="border: 1px solid var(--color-loss); color: var(--color-loss); background: transparent; transition: all 0.2s;" onmouseover="this.style.background='var(--color-loss-bg)'" onmouseout="this.style.background='transparent'">
           Delete Trade
         </button>
+        <div v-else></div>
         <div style="display: flex; gap: var(--spacing-md);">
           <button type="button" @click="$emit('cancel')" class="btn btn-secondary">Cancel</button>
           <button type="submit" class="btn btn-primary" :disabled="loading">
             <span v-if="loading" class="btn-spinner"></span>
-            {{ loading ? 'Saving...' : 'Save Changes' }}
+            {{ loading ? (copyMode ? 'Creating...' : 'Saving...') : (copyMode ? 'Create Trade' : 'Save Changes') }}
           </button>
         </div>
       </div>
@@ -242,7 +243,7 @@
 
 <script>
 import { ref, onMounted } from 'vue';
-import { updateTrade, deleteTrade } from '../firebase/tradeService';
+import { updateTrade, deleteTrade, createTrade } from '../firebase/tradeService';
 import { collectionStore } from '../firebase/collectionStore';
 
 export default {
@@ -251,6 +252,10 @@ export default {
     trade: {
       type: Object,
       required: true,
+    },
+    copyMode: {
+      type: Boolean,
+      default: false,
     },
   },
   emits: ['updated', 'cancel'],
@@ -374,11 +379,16 @@ export default {
           events: serializedEvents,
         };
 
-        const result = await updateTrade(collectionStore.activeCollection, props.trade.id, updatedData);
+        let result;
+        if (props.copyMode) {
+          result = await createTrade(collectionStore.activeCollection, updatedData);
+        } else {
+          result = await updateTrade(collectionStore.activeCollection, props.trade.id, updatedData);
+        }
         if (result.success) {
           emit('updated');
         } else {
-          alert('Failed to update trade: ' + result.error?.message);
+          alert(`Failed to ${props.copyMode ? 'create' : 'update'} trade: ` + result.error?.message);
         }
       } catch (error) {
         console.error('Error in handleSubmit:', error);

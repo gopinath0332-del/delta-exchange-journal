@@ -7,6 +7,7 @@ import {
   orderBy,
   onSnapshot,
   getDocs,
+  addDoc,
   Timestamp,
   doc,
   updateDoc,
@@ -255,6 +256,48 @@ export async function updateTrade(collectionName, tradeId, updatedData) {
     return { success: true };
   } catch (error) {
     console.error(`Error updating trade ${tradeId} in ${collectionName}:`, error);
+    return { success: false, error };
+  }
+}
+
+/**
+ * Create a new trade in Firestore (used by copy-trade feature)
+ * @param {string} collectionName
+ * @param {Object} tradeData
+ * @returns {Promise<{success: boolean, id?: string, error?: any}>}
+ */
+export async function createTrade(collectionName, tradeData) {
+  try {
+    // Remove any existing id from the data
+    const { id, ...dataToCreate } = tradeData;
+
+    // Convert top-level timestamps
+    if (dataToCreate.entry_timestamp && typeof dataToCreate.entry_timestamp === 'string') {
+      dataToCreate.entry_timestamp = Timestamp.fromDate(new Date(dataToCreate.entry_timestamp));
+    }
+    if (dataToCreate.exit_timestamp && typeof dataToCreate.exit_timestamp === 'string') {
+      dataToCreate.exit_timestamp = Timestamp.fromDate(new Date(dataToCreate.exit_timestamp));
+    }
+
+    // Convert timestamps inside the events array
+    if (Array.isArray(dataToCreate.events)) {
+      dataToCreate.events = dataToCreate.events.map(event => {
+        const e = { ...event };
+        if (e.timestamp) {
+          if (typeof e.timestamp === 'string') {
+            e.timestamp = Timestamp.fromDate(new Date(e.timestamp));
+          } else if (e.timestamp instanceof Date) {
+            e.timestamp = Timestamp.fromDate(e.timestamp);
+          }
+        }
+        return e;
+      });
+    }
+
+    const docRef = await addDoc(collection(db, collectionName), dataToCreate);
+    return { success: true, id: docRef.id };
+  } catch (error) {
+    console.error(`Error creating trade in ${collectionName}:`, error);
     return { success: false, error };
   }
 }

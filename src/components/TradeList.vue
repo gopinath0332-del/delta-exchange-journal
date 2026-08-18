@@ -161,6 +161,9 @@
               </span>
             </td>
             <td class="actions-cell tight-col">
+              <button @click.stop="copyTrade(trade)" class="btn-icon" title="Copy Trade">
+                📋
+              </button>
               <button @click.stop="editTrade(trade)" class="btn-icon" title="Edit Trade">
                 ✏️
               </button>
@@ -195,6 +198,19 @@
           :trade="editingTrade" 
           @updated="onTradeUpdated" 
           @cancel="editingTrade = null" 
+        />
+      </div>
+    </div>
+
+    <!-- Trade Copy Modal -->
+    <div v-if="copyingTrade" class="modal-overlay" @click="copyingTrade = null">
+      <div class="modal-content" @click.stop>
+        <button class="modal-close" @click="copyingTrade = null">×</button>
+        <TradeEditForm 
+          :trade="copyingTrade" 
+          :copy-mode="true"
+          @updated="onTradeCopied" 
+          @cancel="copyingTrade = null" 
         />
       </div>
     </div>
@@ -237,6 +253,7 @@ export default {
     const sortDirection = ref('desc');
     const selectedTrade = ref(null);
     const editingTrade = ref(null);
+    const copyingTrade = ref(null);
 
     // Get unique values for filters
     const uniqueSymbols = computed(() => {
@@ -472,6 +489,14 @@ export default {
       },
       onTradeUpdated() {
         editingTrade.value = null;
+      },
+      copyingTrade,
+      copyTrade(trade) {
+        // Deep clone the trade so edits don't affect the original
+        copyingTrade.value = JSON.parse(JSON.stringify(trade));
+      },
+      onTradeCopied() {
+        copyingTrade.value = null;
       },
       collectionStore,
       // Virtual scroll exports
