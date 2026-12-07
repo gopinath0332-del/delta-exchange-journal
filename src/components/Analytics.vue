@@ -255,23 +255,23 @@
 </template>
 
 <script>
-import { computed, ref } from 'vue';
+import { computed, defineAsyncComponent, ref } from 'vue';
 import StatsCard from './StatsCard.vue';
 import TradeCard from './TradeCard.vue';
-import PnLChart from './PnLChart.vue';
-import PnLDistributionChart from './PnLDistributionChart.vue';
-import MaeMfeChart from './MaeMfeChart.vue';
-import WeeklyEquityCandlestick from './WeeklyEquityCandlestick.vue';
-import StreakChart from './StreakChart.vue';
-import StrategyPerformance from './StrategyPerformance.vue';
-import PnLBreakdown from './PnLBreakdown.vue';
-import SymbolPerformanceTable from './SymbolPerformanceTable.vue';
-import SymbolEquityCurve from './SymbolEquityCurve.vue';
-import FundingBySymbol from './FundingBySymbol.vue';
-import CalendarHeatmap from './CalendarHeatmap.vue';
-import MonthlyReturnsHeatmap from './MonthlyReturnsHeatmap.vue';
-import TimeAnalysis from './TimeAnalysis.vue';
-import FeesChart from './FeesChart.vue';
+const PnLChart = defineAsyncComponent(() => import('./PnLChart.vue'));
+const PnLDistributionChart = defineAsyncComponent(() => import('./PnLDistributionChart.vue'));
+const MaeMfeChart = defineAsyncComponent(() => import('./MaeMfeChart.vue'));
+const WeeklyEquityCandlestick = defineAsyncComponent(() => import('./WeeklyEquityCandlestick.vue'));
+const StreakChart = defineAsyncComponent(() => import('./StreakChart.vue'));
+const StrategyPerformance = defineAsyncComponent(() => import('./StrategyPerformance.vue'));
+const PnLBreakdown = defineAsyncComponent(() => import('./PnLBreakdown.vue'));
+const SymbolPerformanceTable = defineAsyncComponent(() => import('./SymbolPerformanceTable.vue'));
+const SymbolEquityCurve = defineAsyncComponent(() => import('./SymbolEquityCurve.vue'));
+const FundingBySymbol = defineAsyncComponent(() => import('./FundingBySymbol.vue'));
+const CalendarHeatmap = defineAsyncComponent(() => import('./CalendarHeatmap.vue'));
+const MonthlyReturnsHeatmap = defineAsyncComponent(() => import('./MonthlyReturnsHeatmap.vue'));
+const TimeAnalysis = defineAsyncComponent(() => import('./TimeAnalysis.vue'));
+const FeesChart = defineAsyncComponent(() => import('./FeesChart.vue'));
 import {
   getBestTrade,
   getWorstTrade,

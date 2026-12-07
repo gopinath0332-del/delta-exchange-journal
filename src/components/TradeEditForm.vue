@@ -1,7 +1,16 @@
 <template>
   <div class="trade-edit-form">
     <div class="form-header mb-lg">
-      <div class="header-icon">{{ copyMode ? '📋' : '✏️' }}</div>
+      <div class="header-icon" aria-hidden="true">
+        <svg v-if="copyMode" viewBox="0 0 24 24" width="22" height="22">
+          <rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/>
+        </svg>
+        <svg v-else viewBox="0 0 24 24" width="22" height="22">
+          <path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+          <path d="m13.5 6.5 4 4" fill="none" stroke="currentColor" stroke-width="2"/>
+        </svg>
+      </div>
       <div class="header-text">
         <h3>{{ copyMode ? 'Copy Trade' : 'Edit Trade' }} — {{ formData.symbol }}</h3>
         <p>{{ copyMode ? 'Edit values and save as a new trade entry' : 'Modify trade details, exits, and event history' }}</p>
@@ -169,7 +178,11 @@
                 <span class="event-index">#{{ idx + 1 }}</span>
                 <span class="event-action-badge" :class="getEventClass(event.action)">{{ formatAction(event.action) }}</span>
               </div>
-              <button type="button" @click="removeEvent(idx)" class="btn-remove-event" title="Remove event">✕</button>
+              <button type="button" @click="removeEvent(idx)" class="btn-remove-event" title="Remove event" aria-label="Remove event">
+                <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+              </button>
             </div>
 
             <div class="grid grid-cols-2 gap-md mt-md">

@@ -161,11 +161,17 @@
               </span>
             </td>
             <td class="actions-cell tight-col">
-              <button @click.stop="copyTrade(trade)" class="btn-icon" title="Copy Trade">
-                📋
+              <button @click.stop="copyTrade(trade)" class="btn-icon" title="Copy Trade" aria-label="Copy trade">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+                  <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/>
+                </svg>
               </button>
-              <button @click.stop="editTrade(trade)" class="btn-icon" title="Edit Trade">
-                ✏️
+              <button @click.stop="editTrade(trade)" class="btn-icon" title="Edit Trade" aria-label="Edit trade">
+                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                  <path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                  <path d="m13.5 6.5 4 4" fill="none" stroke="currentColor" stroke-width="2"/>
+                </svg>
               </button>
             </td>
           </tr>

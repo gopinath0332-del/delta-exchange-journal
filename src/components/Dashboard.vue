@@ -187,12 +187,13 @@
   </template>
 
 <script>
+import { defineAsyncComponent } from 'vue';
 import MonthlyBreakdownCard from './MonthlyBreakdownCard.vue';
 import { ref, computed } from 'vue';
 import StatsCard from './StatsCard.vue';
 import TradeList from './TradeList.vue';
-import PnLChart from './PnLChart.vue';
-import PnLBreakdown from './PnLBreakdown.vue';
+const PnLChart = defineAsyncComponent(() => import('./PnLChart.vue'));
+const PnLBreakdown = defineAsyncComponent(() => import('./PnLBreakdown.vue'));
 import TradeCounter from './TradeCounter.vue';
 import {
   calculateTotalPnL,

@@ -60,7 +60,7 @@
   - Add PnL by day of week and hour of day.
   - Identify statistically meaningful performance windows.
   - Display trade count alongside PnL and win rate.
-- [ ] **Production Bundle Optimization**
+- [x] **Production Bundle Optimization**
   - Lazy-load Analytics, CalendarView, and chart-heavy components.
   - Move Chart.js and chart plugins into separate chunks.
   - Configure manual chunks in `vite.config.js`.
