@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  calculateAccountEquity,
+  calculateEndingAccountEquity,
+  getTradeGrossPnL,
+  getTradeNetPnL,
+  getTradeRealizedPnL,
+  getTradeUnrealizedPnL,
+  validateTradeQuantityConsistency,
+} from '../src/utils/calculations.js';
+
+test('uses event exit PnL for gross PnL on partial and multiple exits', () => {
+  const trade = {
+    pnl: 999,
+    status: 'PARTIAL_CLOSED',
+    events: [
+      { action: 'ENTRY_LONG', pnl: 100, order_size: 10 },
+      { action: 'PARTIAL_EXIT', pnl: 40, order_size: 4 },
+      { action: 'MILESTONE_EXIT', pnl: 25, order_size: 3 },
+    ],
+  };
+
+  assert.equal(getTradeGrossPnL(trade), 65);
+});
+
+test('uses positive fees as costs and signed funding as net cash flow', () => {
+  const trade = {
+    status: 'CLOSED',
+    pnl: 100,
+    trading_fees: 12,
+    funding_charges: -5,
+  };
+  assert.equal(getTradeNetPnL(trade), 83);
+
+  const fundingProfit = { ...trade, funding_charges: 8 };
+  assert.equal(getTradeNetPnL(fundingProfit), 96);
+
+  const legacyNegativeFee = { ...trade, trading_fees: -12 };
+  assert.equal(getTradeNetPnL(legacyNegativeFee), 83);
+});
+
+test('calculates unrealized PnL for open long and short trades', () => {
+  const longTrade = {
+    status: 'OPEN',
+    entry_side: 'buy',
+    entry_price: 100,
+    mark_price: 110,
+    order_size: 2,
+  };
+  const shortTrade = {
+    status: 'OPEN',
+    entry_side: 'sell',
+    entry_price: 100,
+    current_price: 90,
+    order_size: 3,
+  };
+
+  assert.equal(getTradeUnrealizedPnL(longTrade), 20);
+  assert.equal(getTradeUnrealizedPnL(shortTrade), 30);
+  assert.equal(getTradeRealizedPnL(longTrade), 0);
+});
+
+test('validates trade and exit event quantities', () => {
+  const mismatch = {
+    order_size: 10,
+    events: [
+      { action: 'PARTIAL_EXIT', order_size: 4 },
+      { action: 'PARTIAL_EXIT', order_size: 3 },
+    ],
+  };
+  const result = validateTradeQuantityConsistency(mismatch);
+
+  assert.equal(result.valid, false);
+  assert.equal(result.exitSize, 7);
+  assert.equal(result.difference, 3);
+  assert.equal(result.warnings.length, 1);
+
+  const match = {
+    order_size: 10,
+    events: [
+      { action: 'PARTIAL_EXIT', order_size: 4 },
+      { action: 'PARTIAL_EXIT', order_size: 6 },
+    ],
+  };
+  assert.equal(validateTradeQuantityConsistency(match).valid, true);
+});
+
+test('calculates account equity using starting balance and realized PnL', () => {
+  const trades = [
+    {
+      status: 'CLOSED',
+      pnl: 100,
+      trading_fees: 10,
+      funding_charges: 0,
+      account_starting_equity: 1000,
+      exit_timestamp: new Date('2026-01-01T00:00:00Z'),
+    },
+    {
+      status: 'CLOSED',
+      pnl: -50,
+      trading_fees: 5,
+      funding_charges: -2,
+      exit_timestamp: new Date('2026-01-02T00:00:00Z'),
+    },
+  ];
+
+  const curve = calculateAccountEquity(trades);
+  assert.deepEqual(curve.map(point => point.equity), [1090, 1033]);
+  assert.equal(calculateEndingAccountEquity(trades), 1033);
+});

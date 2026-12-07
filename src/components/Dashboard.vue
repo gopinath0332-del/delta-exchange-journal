@@ -123,6 +123,13 @@
               icon="📈"
               :iconBg="sharpeRatio >= 1.0 ? 'var(--gradient-success)' : sharpeRatio >= 0.5 ? 'linear-gradient(135deg, #6b7280 0%, #4b5563 100%)' : 'var(--gradient-danger)'"
             />
+            <StatsCard
+              label="Ending Account Equity"
+              :value="formatCurrency(endingAccountEquity)"
+              :valueClass="endingAccountEquity >= 0 ? 'profit' : 'loss'"
+              icon="🏦"
+              :iconBg="endingAccountEquity >= 0 ? 'var(--gradient-success)' : 'var(--gradient-danger)'"
+            />
           </div>
         </div>
       </div>
@@ -202,6 +209,7 @@ import {
   calculateStreaks,
   getTradePnL,
   calculateSharpeRatio,
+  calculateEndingAccountEquity,
 } from '../utils/calculations';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 
@@ -297,6 +305,9 @@ export default {
     const totalFees = computed(() => calculateTotalFees(closedTrades.value));
     const totalFunding = computed(() => calculateTotalFunding(closedTrades.value));
     const sharpeRatio = computed(() => calculateSharpeRatio(closedTrades.value));
+    const endingAccountEquity = computed(() =>
+      calculateEndingAccountEquity(closedTrades.value)
+    );
 
     const years = computed(() => {
       const activeYears = new Set();
@@ -332,6 +343,7 @@ export default {
       totalFees,
       totalFunding,
       sharpeRatio,
+      endingAccountEquity,
       formatCurrency,
       formatPercentage,
     };

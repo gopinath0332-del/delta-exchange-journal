@@ -66,6 +66,28 @@
         </span>
       </div>
 
+      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row">
+        <span class="detail-label">Gross PnL</span>
+        <span class="detail-value">{{ formatCurrency(grossPnL) }}</span>
+      </div>
+
+      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row">
+        <span class="detail-label">Net / Realized PnL</span>
+        <span class="detail-value" :class="pnlClass">{{ formatCurrency(realizedPnL) }}</span>
+      </div>
+
+      <div v-if="trade.status === 'OPEN'" class="detail-row">
+        <span class="detail-label">Unrealized PnL</span>
+        <span class="detail-value" :class="unrealizedPnL > 0 ? 'profit' : unrealizedPnL < 0 ? 'loss' : 'neutral'">
+          {{ unrealizedPnL === 0 ? 'Requires mark price' : formatCurrency(unrealizedPnL) }}
+        </span>
+      </div>
+
+      <div v-if="!quantityConsistency.valid" class="detail-row">
+        <span class="detail-label">Quantity Check</span>
+        <span class="detail-value loss">{{ quantityConsistency.warnings.join(' ') }}</span>
+      </div>
+
       <div v-if="trade.r_multiple != null" class="detail-row">
         <span class="detail-label">R-Multiple</span>
         <span class="detail-value" :class="trade.r_multiple >= 0 ? 'profit' : 'loss'">
@@ -179,7 +201,15 @@
 <script>
 import { computed } from 'vue';
 import { formatCurrency, formatDate, formatPercentage, formatDaysHeld, formatMode } from '../utils/formatters';
-import { calculateDisciplineScore, calculateTradePnLPercentage, getTradePnL } from '../utils/calculations';
+import {
+  calculateDisciplineScore,
+  calculateTradePnLPercentage,
+  getTradeGrossPnL,
+  getTradePnL,
+  getTradeRealizedPnL,
+  getTradeUnrealizedPnL,
+  validateTradeQuantityConsistency,
+} from '../utils/calculations';
 
 export default {
   name: 'TradeCard',
@@ -202,6 +232,10 @@ export default {
     const disciplineScore = computed(() => calculateDisciplineScore(props.trade));
 
     const calculatedPnLPercentage = computed(() => calculateTradePnLPercentage(props.trade));
+    const grossPnL = computed(() => getTradeGrossPnL(props.trade));
+    const realizedPnL = computed(() => getTradeRealizedPnL(props.trade));
+    const unrealizedPnL = computed(() => getTradeUnrealizedPnL(props.trade));
+    const quantityConsistency = computed(() => validateTradeQuantityConsistency(props.trade));
 
     const formattedPnL = computed(() => {
       if (props.trade.status === 'OPEN') return 'OPEN';
@@ -216,6 +250,10 @@ export default {
       pnlClass,
       disciplineScore,
       calculatedPnLPercentage,
+      grossPnL,
+      realizedPnL,
+      unrealizedPnL,
+      quantityConsistency,
       formattedPnL,
       daysHeld,
       formatCurrency,

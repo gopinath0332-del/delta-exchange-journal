@@ -1,5 +1,18 @@
 // Utility functions for calculating trading statistics and metrics
 
+const toFiniteNumber = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : 0;
+};
+
+const getTradeDate = (trade) => {
+  const raw = trade?.exit_timestamp?.toDate?.()
+    || (trade?.exit_timestamp ? new Date(trade.exit_timestamp) : null)
+    || trade?.entry_timestamp?.toDate?.()
+    || (trade?.entry_timestamp ? new Date(trade.entry_timestamp) : null);
+  return raw instanceof Date && !Number.isNaN(raw.getTime()) ? raw : null;
+};
+
 /**
  * Get the gross realized PnL for a trade (excluding fees & funding).
  * If the trade has an events array with exit PnL values, sums those.
@@ -19,6 +32,8 @@ export function getTradeGrossPnL(trade) {
       return exitPnls.reduce((sum, v) => sum + v, 0);
     }
   }
+  if (typeof trade.gross_pnl === 'number') return trade.gross_pnl;
+  if (typeof trade.realized_gross_pnl === 'number') return trade.realized_gross_pnl;
   return typeof trade.pnl === 'number' ? trade.pnl : 0;
 }
 
@@ -29,8 +44,10 @@ export function getTradeGrossPnL(trade) {
  */
 export function getTradeNetPnL(trade) {
   const grossPnL = getTradeGrossPnL(trade);
-  const fees = typeof trade.trading_fees === 'number' ? trade.trading_fees : 0;
-  const funding = typeof trade.funding_charges === 'number' ? trade.funding_charges : 0;
+  // Trading fees are stored as positive expenses. Funding is net cash flow:
+  // positive values are funding received and negative values are funding paid.
+  const fees = Math.abs(toFiniteNumber(trade.trading_fees));
+  const funding = toFiniteNumber(trade.funding_charges);
   return grossPnL - fees + funding;
 }
 
@@ -41,6 +58,76 @@ export function getTradeNetPnL(trade) {
  */
 export function getTradePnL(trade) {
   return getTradeNetPnL(trade);
+}
+
+/**
+ * Get unrealized PnL for an open trade using a mark/current/exit price.
+ * Returns 0 when the trade is not open or required market values are missing.
+ * @param {Object} trade
+ * @returns {number}
+ */
+export function getTradeUnrealizedPnL(trade) {
+  if (trade?.status !== 'OPEN') return 0;
+
+  const entryPrice = toFiniteNumber(trade.entry_price);
+  const markPrice = toFiniteNumber(trade.mark_price ?? trade.current_price);
+  const quantity = toFiniteNumber(trade.order_size);
+  if (entryPrice <= 0 || markPrice <= 0 || quantity <= 0) return 0;
+
+  const side = String(trade.entry_side || '').toLowerCase();
+  const isLong = side === 'buy' || side === 'long';
+  const isShort = side === 'sell' || side === 'short';
+  if (!isLong && !isShort) return 0;
+
+  return isLong
+    ? (markPrice - entryPrice) * quantity
+    : (entryPrice - markPrice) * quantity;
+}
+
+/**
+ * Get realized PnL for closed and partially closed trades.
+ * Open trades return 0; unrealized PnL is reported separately.
+ * @param {Object} trade
+ * @returns {number}
+ */
+export function getTradeRealizedPnL(trade) {
+  if (trade?.status !== 'CLOSED' && trade?.status !== 'PARTIAL_CLOSED') return 0;
+  return getTradeNetPnL(trade);
+}
+
+/**
+ * Compare trade-level quantity with exit event quantities.
+ * Returns an object describing mismatches so users can review data quality.
+ * @param {Object} trade
+ * @returns {{valid: boolean, tradeSize: number, exitSize: number, difference: number, warnings: string[]}}
+ */
+export function validateTradeQuantityConsistency(trade) {
+  const tradeSize = toFiniteNumber(trade?.order_size);
+  const exitEvents = Array.isArray(trade?.events)
+    ? trade.events.filter(event => !String(event.action || '').includes('ENTRY'))
+    : [];
+  const exitSize = exitEvents.reduce(
+    (total, event) => total + toFiniteNumber(event.order_size),
+    0
+  );
+  const warnings = [];
+
+  if (tradeSize > 0 && exitEvents.length > 0 && exitSize > 0) {
+    const tolerance = Math.max(tradeSize * 0.0001, 0.0000001);
+    if (Math.abs(tradeSize - exitSize) > tolerance) {
+      warnings.push(`Exit event quantity (${exitSize}) differs from order size (${tradeSize}).`);
+    }
+  } else if (exitEvents.length > 0 && exitSize > 0 && tradeSize <= 0) {
+    warnings.push('Order size is missing; exit event quantities cannot be reconciled.');
+  }
+
+  return {
+    valid: warnings.length === 0,
+    tradeSize,
+    exitSize,
+    difference: tradeSize - exitSize,
+    warnings,
+  };
 }
 
 
@@ -230,6 +317,60 @@ export function calculateCumulativePnL(trades) {
 }
 
 /**
+ * Calculate account equity after each realized trade.
+ * Uses the first available starting balance, then the supplied startingBalance.
+ * @param {Array} trades
+ * @param {number} startingBalance
+ * @returns {Array<{date: Date|null, trade: Object|null, pnl: number, equity: number}>}
+ */
+export function calculateAccountEquity(trades, startingBalance = 0) {
+  const closedTrades = [...trades]
+    .filter(trade => trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED')
+    .sort((a, b) => {
+      const dateA = getTradeDate(a);
+      const dateB = getTradeDate(b);
+      return (dateA?.getTime() || 0) - (dateB?.getTime() || 0);
+    });
+
+  const balanceFromTrade = closedTrades
+    .map(trade => trade.starting_balance ?? trade.account_starting_equity ?? trade.initial_account_balance)
+    .find(value => toFiniteNumber(value) > 0);
+  let equity = balanceFromTrade !== undefined
+    ? toFiniteNumber(balanceFromTrade)
+    : toFiniteNumber(startingBalance);
+
+  return closedTrades.map(trade => {
+    const pnl = getTradeRealizedPnL(trade);
+    equity += pnl;
+    return {
+      date: getTradeDate(trade),
+      trade,
+      pnl,
+      equity,
+    };
+  });
+}
+
+/**
+ * Calculate current ending account equity.
+ * @param {Array} trades
+ * @param {number} startingBalance
+ * @returns {number}
+ */
+export function calculateEndingAccountEquity(trades, startingBalance = 0) {
+  const equityCurve = calculateAccountEquity(trades, startingBalance);
+  if (equityCurve.length === 0) {
+    const balanceFromTrade = trades
+      .map(trade => trade.starting_balance ?? trade.account_starting_equity ?? trade.initial_account_balance)
+      .find(value => toFiniteNumber(value) > 0);
+    return balanceFromTrade !== undefined
+      ? toFiniteNumber(balanceFromTrade)
+      : toFiniteNumber(startingBalance);
+  }
+  return equityCurve[equityCurve.length - 1].equity;
+}
+
+/**
  * Calculate PnL aggregated by symbol
  * @param {Array} trades - Array of trade objects
  * @returns {Array} Array of { symbol, pnl } objects
@@ -392,10 +533,7 @@ export function calculateDailyFeesMap(trades) {
  */
 export function calculateTotalFees(trades) {
   return trades.reduce((total, trade) => {
-    if (typeof trade.trading_fees === 'number') {
-      return total + trade.trading_fees;
-    }
-    return total;
+    return total + Math.abs(toFiniteNumber(trade.trading_fees));
   }, 0);
 }
 
