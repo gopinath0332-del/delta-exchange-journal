@@ -197,7 +197,7 @@ export default {
     const currentDate = ref(DateTime.now());
     const selectedDay = ref(null);
     const selectedAccount = ref('ALL');
-    const selectedRange = ref('30D');
+    const selectedRange = ref('All');
     const statusFilter = ref('ALL');
     const outcomeFilter = ref('ALL');
     const filterOpen = ref(false);
