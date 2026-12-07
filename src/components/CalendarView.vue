@@ -409,6 +409,11 @@ export default {
   width: 100%;
 }
 
+.calendar-page button,
+.calendar-page select {
+  font-family: var(--font-family);
+}
+
 .calendar-toolbar {
   min-height: 56px;
   display: flex;
@@ -454,7 +459,8 @@ export default {
   background: transparent;
   color: var(--color-text-primary);
   padding: 0 34px 0 33px;
-  font: 600 12px var(--font-family);
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -487,7 +493,7 @@ export default {
   border-radius: 5px;
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -512,7 +518,7 @@ export default {
   background: var(--color-bg-secondary);
   color: var(--color-text-primary);
   padding: 0 11px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -545,7 +551,7 @@ export default {
 .filter-popover label {
   display: block;
   color: var(--color-text-tertiary);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   margin-bottom: 10px;
 }
@@ -559,7 +565,8 @@ export default {
   background: var(--color-bg-tertiary);
   color: var(--color-text-primary);
   padding: 0 8px;
-  font: 600 12px var(--font-family);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .clear-filter {
@@ -569,7 +576,7 @@ export default {
   border-radius: 6px;
   background: transparent;
   color: var(--color-text-secondary);
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -604,7 +611,7 @@ export default {
   min-width: 112px;
   text-align: center;
   color: var(--color-text-primary);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
 }
 
@@ -627,7 +634,7 @@ export default {
   align-items: center;
   border-bottom: 1px solid var(--glass-border);
   color: var(--color-text-tertiary);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -641,7 +648,7 @@ export default {
 }
 
 .calendar-row {
-  min-height: 78px;
+  min-height: 88px;
   border-bottom: 1px solid var(--glass-border);
 }
 
@@ -694,7 +701,7 @@ export default {
   display: block;
   height: 18px;
   color: var(--color-text-tertiary);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -708,7 +715,7 @@ export default {
 
 .day-result strong,
 .week-result strong {
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 800;
 }
 
@@ -716,7 +723,7 @@ export default {
 .week-result span {
   margin-top: 4px;
   color: var(--color-text-secondary);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -738,12 +745,12 @@ export default {
   border-top: 1px solid var(--glass-border);
   padding: 0 12px;
   color: var(--color-text-primary);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
 }
 
 .calendar-footer strong {
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .insights-section {
@@ -760,13 +767,13 @@ export default {
 .insights-heading h2 {
   margin: 0 0 2px;
   color: var(--color-text-primary);
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .insights-heading p {
   margin: 0;
   color: var(--color-text-tertiary);
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .matching-link {
@@ -776,7 +783,7 @@ export default {
   border: 0;
   background: transparent;
   color: var(--color-text-tertiary);
-  font-size: 10px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -812,13 +819,13 @@ export default {
   align-items: center;
   justify-content: space-between;
   color: var(--color-text-tertiary);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
 .info {
-  font-size: 10px;
+  font-size: 12px;
   cursor: help;
 }
 
@@ -826,14 +833,14 @@ export default {
   display: block;
   margin-top: 20px;
   color: var(--color-text-primary);
-  font-size: 22px;
+  font-size: 26px;
   line-height: 1;
 }
 
 .insight-card p {
   margin: 8px 0 0;
   color: var(--color-text-tertiary);
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .metric-row {
@@ -842,17 +849,17 @@ export default {
   justify-content: space-between;
   margin-top: 12px;
   color: var(--color-text-secondary);
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .metric-row strong {
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .metric-row small {
   margin-left: 4px;
   color: var(--color-text-tertiary);
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
 }
 
@@ -873,12 +880,12 @@ export default {
 
 .details-header h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .details-header p {
   margin: 2px 0 0;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .details-header button {
@@ -887,7 +894,7 @@ export default {
   background: var(--color-bg-tertiary);
   color: var(--color-text-secondary);
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: 13px;
   cursor: pointer;
 }
 
