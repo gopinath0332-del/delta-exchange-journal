@@ -77,10 +77,10 @@
 
 ## P1 - State and Navigation
 
-- [ ] **Add Vue Router**
+- [x] **Add Vue Router**
   - Create routes for Dashboard, Analytics, All Trades, and Calendar View.
   - Support browser history and direct links.
-- [ ] **Add Pinia**
+- [x] **Add Pinia**
   - Move shared profile, collection, filter, loading, and error state into Pinia stores.
   - Preserve filters when navigating between views.
   - Store shareable filter state in URL query parameters.

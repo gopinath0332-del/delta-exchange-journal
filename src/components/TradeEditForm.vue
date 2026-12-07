@@ -244,7 +244,7 @@
 <script>
 import { ref, onMounted } from 'vue';
 import { updateTrade, deleteTrade, createTrade } from '../firebase/tradeService';
-import { collectionStore } from '../firebase/collectionStore';
+import { useJournalStore } from '../stores/journal';
 
 export default {
   name: 'TradeEditForm',
@@ -260,6 +260,7 @@ export default {
   },
   emits: ['updated', 'cancel'],
   setup(props, { emit }) {
+    const journal = useJournalStore();
     const formData = ref({ ...props.trade });
     const loading = ref(false);
     const entryDateStr = ref('');
@@ -381,9 +382,9 @@ export default {
 
         let result;
         if (props.copyMode) {
-          result = await createTrade(collectionStore.activeCollection, updatedData);
+          result = await createTrade(journal.activeCollection, updatedData);
         } else {
-          result = await updateTrade(collectionStore.activeCollection, props.trade.id, updatedData);
+          result = await updateTrade(journal.activeCollection, props.trade.id, updatedData);
         }
         if (result.success) {
           emit('updated');
@@ -410,7 +411,7 @@ export default {
         if (confirm(`Are you sure you want to delete the trade for ${props.trade.symbol}? This cannot be undone.`)) {
           loading.value = true;
           try {
-            const result = await deleteTrade(collectionStore.activeCollection, props.trade.id);
+            const result = await deleteTrade(journal.activeCollection, props.trade.id);
             if (result.success) {
               emit('updated');
             } else {

@@ -100,7 +100,7 @@
               <span v-if="sortColumn === 'days_held'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
             </th>
             <th @click="sortBy('margin_used')" class="sortable">
-              {{ collectionStore.activeCollection === TRADE_COLLECTION ? 'Margin Used' : 'Premium Collected' }}
+              {{ journal.activeCollection === TRADE_COLLECTION ? 'Margin Used' : 'Premium Collected' }}
               <span v-if="sortColumn === 'margin_used'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
             </th>
             <th>Leverage</th>
@@ -146,7 +146,7 @@
             </td>
             <td @click="selectTrade(trade)">{{ trade.days_held != null ? trade.days_held + 'd' : '-' }}</td>
             <td @click="selectTrade(trade)">
-              {{ formatCurrency(collectionStore.activeCollection === TRADE_COLLECTION ? trade.margin_used : trade.total_premium_collected, '') }}
+              {{ formatCurrency(journal.activeCollection === TRADE_COLLECTION ? trade.margin_used : trade.total_premium_collected, '') }}
             </td>
             <td @click="selectTrade(trade)">{{ trade.leverage != null ? trade.leverage + 'x' : '-' }}</td>
             <td @click="selectTrade(trade)">{{ trade.strategy_name || 'N/A' }}</td>
@@ -218,12 +218,15 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { storeToRefs } from 'pinia';
+import { useRoute, useRouter } from 'vue-router';
 import TradeCard from './TradeCard.vue';
 import TradeEditForm from './TradeEditForm.vue';
 import { formatCurrency, formatShortDate } from '../utils/formatters';
 import { getTradePnL } from '../utils/calculations';
-import { collectionStore } from '../firebase/collectionStore';
+import { useJournalStore } from '../stores/journal';
+import { useTradeFiltersStore } from '../stores/filters';
 import { TRADE_COLLECTION } from '../firebase/constants';
 
 export default {
@@ -243,14 +246,40 @@ export default {
     },
   },
   setup(props) {
-    const searchQuery = ref('');
-    const statusFilter = ref('');
-    const symbolFilter = ref('');
-    const strategyFilter = ref('');
-    const startDate = ref('');
-    const endDate = ref('');
-    const sortColumn = ref('entry_timestamp');
-    const sortDirection = ref('desc');
+    const route = useRoute();
+    const router = useRouter();
+    const journal = useJournalStore();
+    const filters = useTradeFiltersStore();
+    const {
+      search: searchQuery,
+      status: statusFilter,
+      symbol: symbolFilter,
+      strategy: strategyFilter,
+      startDate,
+      endDate,
+      sortColumn,
+      sortDirection,
+    } = storeToRefs(filters);
+    filters.applyQuery(route.query);
+
+    watch(() => route.query, (query) => filters.applyQuery(query), { deep: true });
+
+    watch(
+      [searchQuery, statusFilter, symbolFilter, strategyFilter, startDate, endDate, sortColumn, sortDirection],
+      () => {
+        if (props.limit) return;
+        const query = {};
+        if (searchQuery.value) query.search = searchQuery.value;
+        if (statusFilter.value) query.status = statusFilter.value;
+        if (symbolFilter.value) query.symbol = symbolFilter.value;
+        if (strategyFilter.value) query.strategy = strategyFilter.value;
+        if (startDate.value) query.from = startDate.value;
+        if (endDate.value) query.to = endDate.value;
+        if (sortColumn.value !== 'entry_timestamp') query.sort = sortColumn.value;
+        if (sortDirection.value !== 'desc') query.order = sortDirection.value;
+        router.replace({ path: route.path, query });
+      }
+    );
     const selectedTrade = ref(null);
     const editingTrade = ref(null);
     const copyingTrade = ref(null);
@@ -366,12 +395,7 @@ export default {
     };
 
     const clearFilters = () => {
-      searchQuery.value = '';
-      statusFilter.value = '';
-      symbolFilter.value = '';
-      strategyFilter.value = '';
-      startDate.value = '';
-      endDate.value = '';
+      filters.clear();
     };
 
     const getPnLClass = (pnl) => {
@@ -498,7 +522,7 @@ export default {
       onTradeCopied() {
         copyingTrade.value = null;
       },
-      collectionStore,
+      journal,
       // Virtual scroll exports
       containerRef,
       handleScroll,

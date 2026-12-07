@@ -12,14 +12,14 @@
             <!-- Profile Switcher -->
             <div class="profile-switcher">
               <button
-                :class="['profile-btn', 'live', { active: profileMode === 'LIVE' }]"
+                :class="['profile-btn', 'live', { active: journal.profileMode === 'LIVE' }]"
                 @click="setProfileMode('LIVE')"
                 title="Live Trading Profile"
               >
                 <span class="dot"></span> Live
               </button>
               <button
-                :class="['profile-btn', 'paper', { active: profileMode === 'PAPER' }]"
+                :class="['profile-btn', 'paper', { active: journal.profileMode === 'PAPER' }]"
                 @click="setProfileMode('PAPER')"
                 title="Paper Trading Profile"
               >
@@ -29,15 +29,15 @@
 
             <div class="collection-switcher">
               <button
-                :class="['collection-btn', { active: collectionStore.activeCollection === TRADE_COLLECTION }]"
-                @click="collectionStore.setActiveCollection(TRADE_COLLECTION)"
+                :class="['collection-btn', { active: journal.activeCollection === TRADE_COLLECTION }]"
+                @click="journal.setActiveCollection(TRADE_COLLECTION)"
                 title="Trades Collection"
               >
                 Trades
               </button>
               <button
-                :class="['collection-btn', { active: collectionStore.activeCollection === OPTIONS_COLLECTION }]"
-                @click="collectionStore.setActiveCollection(OPTIONS_COLLECTION)"
+                :class="['collection-btn', { active: journal.activeCollection === OPTIONS_COLLECTION }]"
+                @click="journal.setActiveCollection(OPTIONS_COLLECTION)"
                 title="Options Collection"
               >
                 Options
@@ -48,18 +48,18 @@
               <span class="hamburger" :class="{ 'open': isMenuOpen }"></span>
             </button>
             <nav class="nav" :class="{ 'nav-open': isMenuOpen }">
-              <a href="#" @click.prevent="currentView = 'dashboard'; isMenuOpen = false" :class="{ active: currentView === 'dashboard' }">
+              <RouterLink to="/dashboard" @click="isMenuOpen = false" :class="{ active: $route.path === '/dashboard' }">
                 Dashboard
-              </a>
-              <a href="#" @click.prevent="currentView = 'analytics'; isMenuOpen = false" :class="{ active: currentView === 'analytics' }">
+              </RouterLink>
+              <RouterLink to="/analytics" @click="isMenuOpen = false" :class="{ active: $route.path === '/analytics' }">
                 Analytics
-              </a>
-              <a href="#" @click.prevent="currentView = 'trades'; isMenuOpen = false" :class="{ active: currentView === 'trades' }">
+              </RouterLink>
+              <RouterLink to="/trades" @click="isMenuOpen = false" :class="{ active: $route.path === '/trades' }">
                 All Trades
-              </a>
-              <a href="#" @click.prevent="currentView = 'calendar'; isMenuOpen = false" :class="{ active: currentView === 'calendar' }">
+              </RouterLink>
+              <RouterLink to="/calendar" @click="isMenuOpen = false" :class="{ active: $route.path === '/calendar' }">
                 Calendar View
-              </a>
+              </RouterLink>
               <button @click="toggleTheme" class="btn btn-secondary theme-toggle" title="Toggle Light/Dark Mode">
                 <span v-if="!isLightMode">☀️</span>
                 <span v-else>🌙</span>
@@ -74,10 +74,15 @@
       <!-- Main Content -->
       <main class="app-main">
         <div class="container">
-          <Dashboard v-if="currentView === 'dashboard'" :trades="trades" :profileMode="profileMode" />
-          <Analytics v-else-if="currentView === 'analytics'" :trades="trades" />
-          <AllTrades v-else-if="currentView === 'trades'" :trades="trades" />
-          <CalendarView v-else-if="currentView === 'calendar'" :trades="trades" />
+          <RouterView v-slot="{ Component }">
+            <KeepAlive>
+              <component
+                :is="Component"
+                :trades="journal.trades"
+                :profileMode="journal.profileMode"
+              />
+            </KeepAlive>
+          </RouterView>
         </div>
       </main>
 
@@ -92,41 +97,22 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import Dashboard from './components/Dashboard.vue';
-import Analytics from './components/Analytics.vue';
-import AllTrades from './components/AllTrades.vue';
-import CalendarView from './components/CalendarView.vue';
-import { subscribeToTrades } from './firebase/tradeService';
+import { ref, onMounted, onUnmounted, onBeforeUnmount } from 'vue';
+import { useRoute } from 'vue-router';
+import { useJournalStore } from './stores/journal';
 import { TRADE_COLLECTION, OPTIONS_COLLECTION } from './firebase/constants';
-import { collectionStore } from './firebase/collectionStore';
 
 export default {
   name: 'App',
-  components: {
-    Dashboard,
-    Analytics,
-    AllTrades,
-    CalendarView,
-  },
   setup() {
-    const currentView = ref('dashboard');
-    const allTrades = ref([]);
-    const profileMode = ref(localStorage.getItem('profileMode') || 'LIVE');
+    const route = useRoute();
+    const journal = useJournalStore();
     const isLightMode = ref(true);
     const isMenuOpen = ref(false);
-    let unsubscribe = null;
 
     const setProfileMode = (mode) => {
-      profileMode.value = mode;
-      localStorage.setItem('profileMode', mode);
+      journal.setProfileMode(mode);
     };
-
-    const trades = computed(() => {
-      return allTrades.value.filter(
-        t => (t.mode || 'LIVE').toUpperCase() === profileMode.value
-      );
-    });
 
     const toggleTheme = () => {
       isLightMode.value = !isLightMode.value;
@@ -134,14 +120,6 @@ export default {
       document.documentElement.classList.toggle('light-theme', isLightMode.value);
     };
 
-    const startSubscription = () => {
-      if (unsubscribe) unsubscribe();
-      unsubscribe = subscribeToTrades(collectionStore.activeCollection, (newTrades) => {
-        allTrades.value = newTrades;
-      });
-    };
-
-    // Subscribe to trades for all views
     onMounted(() => {
       // Initialize theme
       const savedTheme = localStorage.getItem('theme');
@@ -155,28 +133,23 @@ export default {
         document.documentElement.classList.add('light-theme');
       }
 
-      startSubscription();
-    });
-
-    watch(() => collectionStore.activeCollection, () => {
-      startSubscription();
+      journal.startSubscription();
     });
 
     onUnmounted(() => {
-      if (unsubscribe) {
-        unsubscribe();
-      }
+      journal.stopSubscription();
+    });
+
+    onBeforeUnmount(() => {
+      journal.saveScrollPosition(route.path, window.scrollY);
     });
 
     return {
-      currentView,
-      trades,
-      profileMode,
+      journal,
       setProfileMode,
       isLightMode,
       isMenuOpen,
       toggleTheme,
-      collectionStore,
       TRADE_COLLECTION,
       OPTIONS_COLLECTION,
     };

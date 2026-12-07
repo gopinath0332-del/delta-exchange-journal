@@ -1,11 +1,3 @@
-import { reactive } from 'vue';
-import { TRADE_COLLECTION } from './constants';
-
-export const collectionStore = reactive({
-  activeCollection: localStorage.getItem('activeCollection') || TRADE_COLLECTION,
-
-  setActiveCollection(name) {
-    this.activeCollection = name;
-    localStorage.setItem('activeCollection', name);
-  }
-});
+// Compatibility bridge for components that have not migrated to the Pinia store.
+// New code should use useJournalStore().activeCollection.
+export { TRADE_COLLECTION as activeCollection } from './constants';
