@@ -102,7 +102,7 @@
             />
             <StatsCard
               label="Max Drawdown"
-              :value="'-' + formatCurrency(maxDrawdown).replace('$', '')"
+              :value="formatCurrency(-Math.abs(maxDrawdown))"
               valueClass="loss"
               icon="📉"
               iconBg="var(--gradient-danger)"

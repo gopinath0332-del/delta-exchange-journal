@@ -68,9 +68,10 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 import { getTradePnL } from '../utils/calculations';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
+Chart.defaults.locale = 'en-IN';
 
 const getTradeDate = (trade) => {
   const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
@@ -255,7 +256,7 @@ export default {
               callbacks: {
                 label: (context) => {
                   const value = context.parsed.y;
-                  return `PnL: $${value.toFixed(4)}`;
+                  return `PnL: ${formatCurrency(value)}`;
                 },
               },
             },
@@ -279,7 +280,7 @@ export default {
               },
               ticks: {
                 color: '#9ca3af',
-                callback: (value) => `$${value}`,
+                callback: (value) => formatAxisCurrency(value),
               },
             },
           },

@@ -21,8 +21,10 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 import { calculateCumulativePnL } from '../utils/calculations';
+import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
+Chart.defaults.locale = 'en-IN';
 
 export default {
   name: 'PnLChart',
@@ -161,7 +163,7 @@ export default {
               callbacks: {
                 label: (context) => {
                   const value = context.parsed.y;
-                  return `PnL: $${value.toFixed(4)}`;
+                  return `PnL: ${formatCurrency(value)}`;
                 },
               },
             },
@@ -185,7 +187,7 @@ export default {
               },
               ticks: {
                 color: '#9ca3af',
-                callback: (value) => `$${value}`,
+                callback: (value) => formatAxisCurrency(value),
               },
             },
           },

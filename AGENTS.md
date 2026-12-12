@@ -101,11 +101,18 @@ Routes: `/dashboard` (default), `/analytics`, `/trades`, `/calendar`. To add a p
 
 ## Number formatting
 
-The owner wants new user-facing money and number output in **Indian digit grouping**
-(`toLocaleString('en-IN')` / `Intl.NumberFormat('en-IN', …)`, `locale: 'en-IN'` in Chart.js),
-with the sign before the symbol (`-$1,23,456.78`). Do not add new `en-US` or bare
-`toLocaleString()` calls. Existing code still uses US-style grouping (`formatters.js`,
-`CalendarView.vue`); convert it only when the task asks for that.
+Money in this app is **US dollars** (Delta Exchange PnL, fees and prices), shown with the `$`
+symbol and **Indian digit grouping**: `$1,23,456.7800`, with the sign before the symbol
+(`-$52,302.0000`, `+$1,250.00`). Always go through `src/utils/formatters.js`:
+
+- `formatCurrency(v, '$', decimals = 4)` / `formatPnL(v)` for amounts
+- `formatSignedCurrency(v, decimals = 2)` for values that always show `+`/`-`
+- `formatAxisCurrency(v)` for Chart.js tick callbacks
+- `groupIndian(v, decimals)` for a bare grouped number
+
+Chart components set `Chart.defaults.locale = 'en-IN'`. Never use `en-US`, a bare
+`toLocaleString()` or a template literal like `` `$${value}` `` for numbers. (The `en-US` date
+labels for month names are fine.) `tests/formatters.test.js` pins these formats.
 
 ## Git and deploy
 

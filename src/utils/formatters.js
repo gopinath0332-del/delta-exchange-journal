@@ -1,20 +1,60 @@
 // Formatting utilities for displaying data in a user-friendly way
 import { DateTime } from 'luxon';
 
+const NUMBER_LOCALE = 'en-IN';
+
 /**
- * Format currency value with proper decimals and sign
+ * Group digits the Indian way (12,34,567.89) with a fixed number of decimals.
+ * @param {number} value - Non-negative number
+ * @param {number} decimals - Fraction digits to show
+ * @returns {string} Grouped number, no sign or symbol
+ */
+export function groupIndian(value, decimals = 2) {
+  return value.toLocaleString(NUMBER_LOCALE, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+}
+
+/**
+ * Format currency value with proper decimals and sign.
+ * Uses Indian digit grouping; the sign goes before the symbol (-$1,23,456.7800).
  * @param {number} value - Currency value
  * @param {string} currency - Currency symbol (default: '$')
+ * @param {number} decimals - Fraction digits (default: 4)
  * @returns {string} Formatted currency string
  */
-export function formatCurrency(value, currency = '$') {
-  if (typeof value !== 'number' || isNaN(value)) return `${currency}0.0000`;
+export function formatCurrency(value, currency = '$', decimals = 4) {
+  if (typeof value !== 'number' || isNaN(value)) return `${currency}${(0).toFixed(decimals)}`;
 
-  const isNegative = value < 0;
-  const absValue = Math.abs(value);
-  const formatted = absValue.toFixed(4);
+  const isNegative = value < 0 && Number(Math.abs(value).toFixed(decimals)) !== 0;
+  return `${isNegative ? '-' : ''}${currency}${groupIndian(Math.abs(value), decimals)}`;
+}
 
-  return `${isNegative ? '-' : ''}${currency}${formatted}`;
+/**
+ * Format currency with an explicit + or - sign (+$1,250.00 / -$52,302.00).
+ * @param {number} value - Currency value
+ * @param {number} decimals - Fraction digits (default: 2)
+ * @param {string} currency - Currency symbol (default: '$')
+ * @returns {string} Signed currency string
+ */
+export function formatSignedCurrency(value, decimals = 2, currency = '$') {
+  const number = typeof value === 'number' && !isNaN(value) ? value : 0;
+  const sign = number < 0 && Number(Math.abs(number).toFixed(decimals)) !== 0 ? '-' : '+';
+  return `${sign}${currency}${groupIndian(Math.abs(number), decimals)}`;
+}
+
+/**
+ * Compact currency for chart axis ticks: Indian grouping, at most 2 decimals.
+ * @param {number} value - Tick value
+ * @param {string} currency - Currency symbol (default: '$')
+ * @returns {string} e.g. "-$1,00,000" or "$12.5"
+ */
+export function formatAxisCurrency(value, currency = '$') {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '';
+  const body = Math.abs(number).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 2 });
+  return `${number < 0 && body !== '0' ? '-' : ''}${currency}${body}`;
 }
 
 /**

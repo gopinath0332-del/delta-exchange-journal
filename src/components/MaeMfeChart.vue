@@ -14,6 +14,7 @@ import { getTradePnL } from '../utils/calculations';
 import { formatCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
+Chart.defaults.locale = 'en-IN';
 
 const formatPercent = (value) => `${value.toFixed(Math.abs(value) >= 10 ? 0 : 1)}%`;
 

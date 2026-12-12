@@ -185,6 +185,7 @@
 import { computed, ref } from 'vue';
 import { DateTime } from 'luxon';
 import { getTradePnL } from '../utils/calculations';
+import { formatSignedCurrency } from '../utils/formatters';
 import TradeList from './TradeList.vue';
 
 export default {
@@ -362,11 +363,6 @@ export default {
         const day = calendarDays.value.find(day => day.tradeCount > 0);
         selectDay(day);
       }
-    };
-
-    const formatSignedCurrency = (value) => {
-      const sign = value >= 0 ? '+' : '-';
-      return `${sign}$${Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     };
 
     const formatFullDate = (dt) => dt.toLocaleString(DateTime.DATE_HUGE);

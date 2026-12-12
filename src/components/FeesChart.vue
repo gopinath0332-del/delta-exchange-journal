@@ -8,9 +8,10 @@
 import { ref, onMounted, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 import { calculateDailyFeesMap } from '../utils/calculations';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
+Chart.defaults.locale = 'en-IN';
 
 export default {
   name: 'FeesChart',
@@ -128,7 +129,7 @@ export default {
               },
               ticks: {
                 color: '#6366f1',
-                callback: (value) => `$${value}`,
+                callback: (value) => formatAxisCurrency(value),
               },
             },
             y1: {
@@ -140,7 +141,7 @@ export default {
               },
               ticks: {
                 color: '#ef4444',
-                callback: (value) => `$${value}`,
+                callback: (value) => formatAxisCurrency(value),
               },
             },
           },

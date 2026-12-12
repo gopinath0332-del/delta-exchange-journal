@@ -12,6 +12,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 
 Chart.register(...registerables);
+Chart.defaults.locale = 'en-IN';
 
 const markerPlugin = {
   id: 'pnlDistributionMarkers',
