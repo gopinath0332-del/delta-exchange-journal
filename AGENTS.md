@@ -1,0 +1,116 @@
+# AGENTS.md — delta-exchange-journal
+
+Guide for AI coding agents (Claude Code, Codex, Cursor, Copilot, …) and new contributors.
+`CLAUDE.md` imports this file; keep project guidance here, in one place.
+
+A single-page trading journal for Delta Exchange trades: Vue 3 + Vite, data in Firebase
+Firestore (real-time `onSnapshot`), charts with Chart.js. There is no backend of our own;
+the browser talks to Firestore directly. It deploys to GitHub Pages.
+
+## Commands
+
+| Task | Command | Notes |
+|------|---------|-------|
+| Install | `npm ci` | Node 20 in CI; Node 18+ locally |
+| Dev server | `npm run dev` | http://localhost:5173/delta-exchange-journal/ (the Vite `base` path is part of the URL) |
+| Unit tests | `npm test` | `node --test`: runs `tests/*.test.js`, no Vitest or Jest |
+| Production build | `npm run build` | Output in `dist/` (gitignored) |
+| Preview build | `npm run preview` | |
+
+There is **no linter, formatter or type checker** configured. Before saying a change is done,
+run `npm test` **and** `npm run build`. The build is the only check that catches broken
+`.vue` templates or imports.
+
+Single test file: `node --test tests/calculations.test.js`.
+
+## Layout
+
+```
+src/
+  main.js                 createApp + Pinia + router
+  router.js               hash-history routes; every page is lazy-loaded
+  App.vue                 header (Live/Paper profile, Trades/Options collection, theme), <RouterView> in <KeepAlive>
+  stores/
+    journal.js            Pinia store: profileMode, activeCollection, the ONE trades subscription, loading/error
+    filters.js            Pinia store: TradeList filters, synced with the URL query (?search=&status=&symbol=&strategy=&from=&to=&sort=&order=)
+  firebase/
+    config.js             initializeApp from VITE_FIREBASE_* env vars
+    constants.js          TRADE_COLLECTION = 'noStoplossTrades', OPTIONS_COLLECTION = 'options'
+    tradeService.js       ALL trade Firestore reads and writes (subscribe*, get*, create/update/deleteTrade)
+    settings.js           trade-counter docs in the `settings` collection
+    collectionStore.js    legacy shim: do not use in new code (use the journal store)
+  utils/
+    calculations.js       pure trade math (PnL, fees, funding, equity, streaks, drawdown, Sharpe …); unit-tested
+    formatters.js         display formatting (currency, dates via Luxon, %, side, mode)
+  components/             pages (Dashboard, Analytics, AllTrades, CalendarView) and charts/widgets
+  assets/styles/index.css global design tokens + utility classes (imported in main.js)
+tests/                    node:test unit tests for src/utils
+docs/                     setup guide, feature notes, backlog (docs/FUTURE_IMPROVEMENTS.md, improvement.md)
+```
+
+Routes: `/dashboard` (default), `/analytics`, `/trades`, `/calendar`. To add a page, add a lazy
+`() => import(...)` route in `src/router.js` and a `<RouterLink>` in `App.vue`.
+
+## Architecture rules
+
+- **Data flow:** `useJournalStore()` holds the only live subscription. `App.vue` starts it, and
+  it restarts when `activeCollection` changes. Read `journal.trades` (already filtered by the
+  Live/Paper `profileMode`) rather than calling `subscribeToTrades` from a component.
+- **Firestore access goes through `src/firebase/*`.** Components never import `firebase/firestore`
+  directly. Pass `journal.activeCollection` as the collection name; never hard-code `'noStoplossTrades'`.
+- **Math goes in `src/utils/calculations.js`** as pure functions taking a trades array, with a test
+  in `tests/`. Components only call it and format the result.
+- **Component style:** Options-object components with a `setup()` function that returns bindings
+  (that is what every component except the unused `HelloWorld.vue` does). Match it; don't
+  introduce `<script setup>` or TypeScript piecemeal.
+- **Styling:** plain CSS with the custom properties and utility classes in
+  `src/assets/styles/index.css` (`.glass-card`, `.btn`, `.badge-*`, `.profit`/`.loss`, spacing and
+  font-size tokens). No Tailwind or CSS framework. Light/dark theming works through those variables.
+- **Bundle:** `vite.config.js` splits `charts`, `firebase` and `framework` chunks, and pages are
+  lazy-loaded. Keep heavy imports (Chart.js and friends) inside chart components.
+
+## Domain gotchas
+
+- **Trade shape** (fields are snake_case): `symbol`, `strategy_name` (case-sensitive),
+  `status` (`OPEN` | `PARTIAL_CLOSED` | `CLOSED`, uppercase), `mode` (`live`/`paper`, compared
+  uppercased), `entry_side`/`exit_side`, `entry_price`, `exit_price`, `entry_timestamp`,
+  `exit_timestamp`, `pnl`, `trading_fees`, `funding_charges`, `margin_used`, `leverage`,
+  `order_size`, and an optional `events[]` with `{action, pnl, order_size}` for partial or
+  milestone exits. Docs in the `options` collection are normalised in `tradeService.js`
+  (`underlying` becomes `symbol`, `realized_pnl` becomes `pnl`).
+- **PnL:** use `getTradeGrossPnL` / `getTradeNetPnL` / `getTradeRealizedPnL` /
+  `getTradeUnrealizedPnL`, never `trade.pnl` directly. When `events` exist, they win over
+  `trade.pnl`. Fees count as a cost whatever their stored sign; funding is signed cash flow.
+  `tests/calculations.test.js` pins these rules, so extend it when you change them.
+- **Timestamps** are Firestore `Timestamp` objects. Use `ts?.toDate?.() || new Date(ts)`, or the
+  formatters in `formatters.js`, which already do.
+- **Open trades** have no meaningful realized `pnl`. Don't show it as realized.
+- **Filters** live in the URL query via `stores/filters.js`. A filter value has to match an
+  `<option>` exactly, or the `<select>` renders blank.
+
+## Environment and secrets
+
+- `.env` holds the `VITE_FIREBASE_*` keys (template in `.env.example`). It is gitignored:
+  **never read it into output, print it or commit it.** CI injects the values from GitHub Secrets.
+- Restart `npm run dev` after editing `.env`; Vite does not hot-reload env vars.
+- The dev server and tests do not need Firestore for unit tests. The UI does need valid `.env`
+  values to show data.
+- **The app reads and writes the real Firestore project.** There is no emulator or staging DB.
+  Do not create, edit or delete trades or `settings` docs while testing in the browser
+  unless the user asks for it.
+
+## Number formatting
+
+The owner wants new user-facing money and number output in **Indian digit grouping**
+(`toLocaleString('en-IN')` / `Intl.NumberFormat('en-IN', …)`, `locale: 'en-IN'` in Chart.js),
+with the sign before the symbol (`-$1,23,456.78`). Do not add new `en-US` or bare
+`toLocaleString()` calls. Existing code still uses US-style grouping (`formatters.js`,
+`CalendarView.vue`); convert it only when the task asks for that.
+
+## Git and deploy
+
+- Default branch: **`master`**. `.github/workflows/static.yml` builds and deploys GitHub Pages on
+  push to `master`. (`deploy.yml` targets `main`, which does not exist; it is a known duplicate,
+  see `improvement.md`.)
+- Commits use Conventional Commit prefixes (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
+- CI runs only `npm ci && npm run build`; tests are not run in CI yet, so run them locally.
