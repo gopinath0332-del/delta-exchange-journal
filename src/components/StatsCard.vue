@@ -66,6 +66,19 @@ export default {
   overflow-wrap: anywhere;
 }
 
+/* scoped rule above outranks the global .profit/.loss, so restate them here */
+.stats-value.profit {
+  color: var(--color-profit);
+}
+
+.stats-value.loss {
+  color: var(--color-loss);
+}
+
+.stats-value.neutral {
+  color: var(--color-text-secondary);
+}
+
 .stats-subtitle {
   margin-top: 4px;
   font-size: var(--font-size-xs);
