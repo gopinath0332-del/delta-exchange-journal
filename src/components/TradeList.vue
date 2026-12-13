@@ -600,8 +600,6 @@ export default {
   background: var(--color-bg-tertiary);
   z-index: 2;
   box-shadow: inset 0 -2px 0 var(--glass-border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
 }
 
 .sortable {
@@ -625,7 +623,7 @@ export default {
   border-left-color: var(--color-profit);
 }
 .trade-row.profit:hover {
-  background: rgba(16, 185, 129, 0.2);
+  background: color-mix(in srgb, var(--color-profit) 20%, transparent);
 }
 
 .trade-row.loss {
@@ -633,11 +631,11 @@ export default {
   border-left-color: var(--color-loss);
 }
 .trade-row.loss:hover {
-  background: rgba(239, 68, 68, 0.2);
+  background: color-mix(in srgb, var(--color-loss) 20%, transparent);
 }
 
 .trade-row.neutral:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
 }
 
 .empty-state {
@@ -654,7 +652,6 @@ export default {
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.8);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -727,12 +724,12 @@ export default {
 }
 
 .btn-icon.danger {
-  color: var(--color-loss, #ef4444);
+  color: var(--color-loss, var(--color-loss));
 }
 
 .btn-icon.danger:hover {
-  background: var(--color-loss-bg, rgba(239, 68, 68, 0.1));
-  border-color: var(--color-loss, #ef4444);
+  background: var(--color-loss-bg, color-mix(in srgb, var(--color-loss) 10%, transparent));
+  border-color: var(--color-loss, var(--color-loss));
 }
 
 .actions-cell {

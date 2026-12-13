@@ -260,7 +260,7 @@ export default {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 8%, transparent);
   color: #ffffff;
   font-size: var(--font-size-sm);
   font-weight: 700;
@@ -274,7 +274,7 @@ export default {
 .return-cell.empty {
   color: transparent;
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01)),
+    linear-gradient(135deg, color-mix(in srgb, var(--color-text-primary) 3%, transparent), color-mix(in srgb, var(--color-text-primary) 1%, transparent)),
     var(--color-bg-tertiary);
 }
 
@@ -300,9 +300,9 @@ export default {
   height: 134px;
   background: linear-gradient(
     180deg,
-    rgba(34, 197, 94, 0.9) 0%,
-    #2f4053 50%,
-    rgba(239, 68, 68, 0.9) 100%
+    color-mix(in srgb, var(--color-profit) 90%, transparent) 0%,
+    var(--color-border-strong) 50%,
+    color-mix(in srgb, var(--color-loss) 90%, transparent) 100%
   );
 }
 

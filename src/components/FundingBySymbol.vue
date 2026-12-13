@@ -172,8 +172,8 @@ export default {
 }
 
 .symbol-badge {
-  background: rgba(102, 126, 234, 0.12);
-  border: 1px solid rgba(102, 126, 234, 0.25);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 25%, transparent);
   padding: 3px 8px;
   border-radius: var(--radius-md);
   color: var(--color-primary-light);
@@ -183,8 +183,8 @@ export default {
 }
 
 .light-theme .symbol-badge {
-  background: rgba(102, 126, 234, 0.08);
-  border-color: rgba(102, 126, 234, 0.2);
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  border-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
   color: var(--color-primary-dark);
 }
 
@@ -196,7 +196,7 @@ export default {
 
 .bar-track {
   flex-grow: 1;
-  background: rgba(255, 255, 255, 0.04);
+  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
   height: 30px;
   border-radius: 6px;
   overflow: hidden;
@@ -213,15 +213,15 @@ export default {
 }
 
 .bar-profit {
-  background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+  background: var(--color-profit);
 }
 
 .bar-loss {
-  background: linear-gradient(90deg, #ef4444 0%, #dc2626 100%);
+  background: var(--color-loss);
 }
 
 .bar-value {
-  color: white;
+  color: var(--color-bg-primary);
   font-weight: 700;
   font-size: 12px;
   white-space: nowrap;

@@ -1,83 +1,87 @@
 <template>
   <div id="app">
     <div class="app-container">
-      <!-- Header -->
       <header class="app-header">
-        <div class="container">
-          <div class="header-content">
-            <div class="logo">
-              <h1>📈 Trading Journal</h1>
-            </div>
+        <div class="container header-content">
+          <RouterLink to="/dashboard" class="logo" aria-label="Delta Journal home">
+            <span class="logo-mark" aria-hidden="true">Δ</span>
+            <span class="logo-text">Delta Journal</span>
+          </RouterLink>
 
-            <!-- Profile Switcher -->
-            <div class="profile-switcher">
+          <nav class="nav" :class="{ 'nav-open': isMenuOpen }" aria-label="Main">
+            <RouterLink to="/dashboard" @click="isMenuOpen = false" :class="{ active: $route.path === '/dashboard' }">Overview</RouterLink>
+            <RouterLink to="/analytics" @click="isMenuOpen = false" :class="{ active: $route.path === '/analytics' }">Analytics</RouterLink>
+            <RouterLink to="/trades" @click="isMenuOpen = false" :class="{ active: $route.path === '/trades' }">Trades</RouterLink>
+            <RouterLink to="/calendar" @click="isMenuOpen = false" :class="{ active: $route.path === '/calendar' }">Calendar</RouterLink>
+          </nav>
+
+          <div class="header-controls">
+            <div class="segmented" role="group" aria-label="Account">
               <button
                 :class="['profile-btn', 'live', { active: journal.profileMode === 'LIVE' }]"
+                :aria-pressed="journal.profileMode === 'LIVE'"
                 @click="setProfileMode('LIVE')"
-                title="Live Trading Profile"
               >
-                <span class="dot"></span> Live
+                <span class="dot" aria-hidden="true"></span>Live
               </button>
               <button
                 :class="['profile-btn', 'paper', { active: journal.profileMode === 'PAPER' }]"
+                :aria-pressed="journal.profileMode === 'PAPER'"
                 @click="setProfileMode('PAPER')"
-                title="Paper Trading Profile"
               >
-                <span class="dot"></span> Paper
+                <span class="dot" aria-hidden="true"></span>Paper
               </button>
             </div>
 
-            <div class="collection-switcher">
+            <div class="segmented" role="group" aria-label="Collection">
               <button
-                :class="['collection-btn', { active: journal.activeCollection === TRADE_COLLECTION }]"
+                :class="{ active: journal.activeCollection === TRADE_COLLECTION }"
+                :aria-pressed="journal.activeCollection === TRADE_COLLECTION"
                 @click="journal.setActiveCollection(TRADE_COLLECTION)"
-                title="Trades Collection"
               >
                 Trades
               </button>
               <button
-                :class="['collection-btn', { active: journal.activeCollection === OPTIONS_COLLECTION }]"
+                :class="{ active: journal.activeCollection === OPTIONS_COLLECTION }"
+                :aria-pressed="journal.activeCollection === OPTIONS_COLLECTION"
                 @click="journal.setActiveCollection(OPTIONS_COLLECTION)"
-                title="Options Collection"
               >
                 Options
               </button>
             </div>
 
-            <button class="menu-toggle" @click="isMenuOpen = !isMenuOpen" aria-label="Toggle Menu">
-              <span class="hamburger" :class="{ 'open': isMenuOpen }"></span>
+            <button
+              @click="toggleTheme"
+              class="icon-btn"
+              :aria-label="isLightMode ? 'Switch to dark theme' : 'Switch to light theme'"
+              :title="isLightMode ? 'Dark theme' : 'Light theme'"
+            >
+              <svg v-if="isLightMode" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+              </svg>
+              <svg v-else viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
             </button>
-            <nav class="nav" :class="{ 'nav-open': isMenuOpen }">
-              <RouterLink to="/dashboard" @click="isMenuOpen = false" :class="{ active: $route.path === '/dashboard' }">
-                Dashboard
-              </RouterLink>
-              <RouterLink to="/analytics" @click="isMenuOpen = false" :class="{ active: $route.path === '/analytics' }">
-                Analytics
-              </RouterLink>
-              <RouterLink to="/trades" @click="isMenuOpen = false" :class="{ active: $route.path === '/trades' }">
-                All Trades
-              </RouterLink>
-              <RouterLink to="/calendar" @click="isMenuOpen = false" :class="{ active: $route.path === '/calendar' }">
-                Calendar View
-              </RouterLink>
-              <button @click="toggleTheme" class="btn btn-secondary theme-toggle" title="Toggle Light/Dark Mode">
-                <span v-if="!isLightMode">☀️</span>
-                <span v-else>🌙</span>
-              </button>
-            </nav>
-            <div class="menu-overlay" v-if="isMenuOpen" @click="isMenuOpen = false"></div>
 
+            <button class="icon-btn menu-toggle" @click="isMenuOpen = !isMenuOpen" :aria-expanded="isMenuOpen" aria-label="Menu">
+              <span class="hamburger" :class="{ open: isMenuOpen }"></span>
+            </button>
           </div>
+          <div class="menu-overlay" v-if="isMenuOpen" @click="isMenuOpen = false"></div>
         </div>
       </header>
 
       <!-- Main Content -->
       <main class="app-main">
         <div class="container">
+          <!-- keyed on theme: charts bake token colours into the canvas, so rebuild them on toggle -->
           <RouterView v-slot="{ Component }">
-            <KeepAlive>
+            <KeepAlive :max="4">
               <component
                 :is="Component"
+                :key="$route.path + (isLightMode ? '-light' : '-dark')"
                 :trades="journal.trades"
                 :profileMode="journal.profileMode"
               />
@@ -86,12 +90,6 @@
         </div>
       </main>
 
-      <!-- Footer -->
-      <footer class="app-footer">
-        <div class="container">
-          <p>&copy; 2026 Trading Journal. Built with Vue.js & Firebase.</p>
-        </div>
-      </footer>
     </div>
   </div>
 </template>
@@ -158,13 +156,7 @@ export default {
 </script>
 
 <style>
-/* Global app styles */
-#app {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-}
-
+#app,
 .app-container {
   min-height: 100vh;
   display: flex;
@@ -172,263 +164,178 @@ export default {
 }
 
 .app-header {
-  background: var(--color-bg-secondary);
-  border-bottom: 1px solid var(--glass-border);
-  padding: var(--spacing-lg) 0;
   position: sticky;
   top: 0;
   z-index: 100;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  background: var(--color-bg-primary);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .header-content {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--spacing-xl);
+  height: 52px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  color: var(--color-text-primary);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: var(--font-size-base);
+  white-space: nowrap;
+}
+
+.logo-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-sm);
+  background: var(--color-text-primary);
+  color: var(--color-bg-primary);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nav {
+  display: flex;
+  align-items: stretch;
+  gap: var(--spacing-lg);
+  height: 100%;
+}
+
+.nav a {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-tertiary);
+  text-decoration: none;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: color var(--transition-fast);
+}
+
+.nav a:hover {
+  color: var(--color-text-primary);
+}
+
+.nav a.active {
+  color: var(--color-text-primary);
+  border-bottom-color: var(--color-primary);
+}
+
+.header-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  margin-left: auto;
+}
+
+.profile-btn .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-muted);
+}
+
+.profile-btn.live.active .dot {
+  background: var(--color-profit);
+}
+
+.profile-btn.paper.active .dot {
+  background: var(--color-warning);
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.icon-btn:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text-primary);
+}
+
+.icon-btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .menu-toggle {
   display: none;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: var(--spacing-sm);
-  z-index: 110;
+}
+
+.hamburger,
+.hamburger::before,
+.hamburger::after {
+  display: block;
+  width: 14px;
+  height: 1.5px;
+  background: currentColor;
+  transition: transform var(--transition-base), background-color var(--transition-base);
 }
 
 .hamburger {
-  display: block;
-  width: 24px;
-  height: 2px;
-  background: var(--color-text-primary);
   position: relative;
-  transition: all var(--transition-base);
 }
 
 .hamburger::before,
 .hamburger::after {
   content: '';
   position: absolute;
-  width: 24px;
-  height: 2px;
-  background: var(--color-text-primary);
-  transition: all var(--transition-base);
 }
 
-.hamburger::before { top: -8px; }
-.hamburger::after { bottom: -8px; }
-
-.hamburger.open {
-  background: transparent;
-}
-
-.hamburger.open::before {
-  transform: rotate(45deg);
-  top: 0;
-}
-
-.hamburger.open::after {
-  transform: rotate(-45deg);
-  bottom: 0;
-}
-
-.logo h1 {
-  font-size: var(--font-size-2xl);
-  margin: 0;
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-/* Profile Switcher Styles */
-.profile-switcher {
-  display: flex;
-  background: var(--color-bg-tertiary);
-  border-radius: var(--radius-md);
-  padding: 4px;
-  border: 1px solid var(--glass-border);
-  gap: 4px;
-  margin: 0 var(--spacing-md);
-}
-
-.profile-btn {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-xs) var(--spacing-lg);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  color: var(--color-text-muted);
-  background: transparent;
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  font-family: var(--font-family);
-}
-
-.profile-btn:hover {
-  color: var(--color-text-primary);
-  background: var(--color-surface-hover);
-}
-
-.profile-btn .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  display: inline-block;
-  background: currentColor;
-}
-
-.profile-btn.live .dot {
-  background: var(--color-profit);
-  box-shadow: 0 0 8px var(--color-profit);
-}
-
-.profile-btn.paper .dot {
-  background: var(--color-warning);
-  box-shadow: 0 0 8px var(--color-warning);
-}
-
-.profile-btn.live.active {
-  background: var(--color-profit-bg);
-  color: var(--color-profit);
-  border-color: var(--color-profit-border);
-}
-
-.profile-btn.paper.active {
-  background: var(--color-warning-bg);
-  color: var(--color-warning);
-  border-color: rgba(245, 158, 11, 0.3);
-}
-
-.collection-switcher {
-  display: flex;
-  background: var(--color-bg-tertiary);
-  border-radius: var(--radius-md);
-  padding: 4px;
-  border: 1px solid var(--glass-border);
-  gap: 4px;
-  margin: 0 var(--spacing-md);
-}
-
-.collection-btn {
-  padding: var(--spacing-xs) var(--spacing-lg);
-  border-radius: var(--radius-sm);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  color: var(--color-text-muted);
-  background: transparent;
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-  font-family: var(--font-family);
-}
-
-.collection-btn:hover {
-  color: var(--color-text-primary);
-  background: var(--color-surface-hover);
-}
-
-.collection-btn.active {
-  background: var(--color-surface);
-  color: var(--color-primary);
-  border-color: var(--glass-border);
-}
-
-.nav {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-xl);
-}
-
-.theme-toggle {
-  padding: var(--spacing-sm);
-  border-radius: var(--radius-md);
-  width: 40px;
-  height: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  font-size: 1.2rem;
-}
-
-.nav a {
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  font-weight: 600;
-  padding: var(--spacing-sm) var(--spacing-md);
-  border-radius: var(--radius-md);
-  transition: all var(--transition-base);
-}
-
-.nav a:hover {
-  color: var(--color-text-primary);
-  background: var(--color-surface-hover);
-}
-
-.nav a.active {
-  color: var(--color-primary);
-  background: var(--color-surface);
-}
+.hamburger::before { top: -5px; }
+.hamburger::after { top: 5px; }
+.hamburger.open { background: transparent; }
+.hamburger.open::before { transform: translateY(5px) rotate(45deg); }
+.hamburger.open::after { transform: translateY(-5px) rotate(-45deg); }
 
 .app-main {
   flex: 1;
-  padding: var(--spacing-2xl) 0;
+  padding: var(--spacing-lg) 0 var(--spacing-2xl);
 }
 
-.app-footer {
-  background: var(--color-bg-secondary);
-  border-top: 1px solid var(--glass-border);
-  padding: var(--spacing-xl) 0;
-  margin-top: var(--spacing-2xl);
-  text-align: center;
-}
-
-.app-footer p {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  margin: 0;
-}
-
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .menu-toggle {
-    display: block;
+    display: inline-grid;
   }
 
-  .header-content {
-    flex-direction: row;
-    gap: var(--spacing-md);
-    align-items: center;
-  }
-
-  .profile-switcher {
-    margin: 0;
-  }
-
-  .profile-btn {
-    padding: var(--spacing-xs) var(--spacing-md);
-    font-size: var(--font-size-xs);
+  .logo-text {
+    display: none;
   }
 
   .nav {
     position: fixed;
     top: 0;
     right: -100%;
-    width: 280px;
+    width: 240px;
     height: 100vh;
-    background: var(--color-bg-secondary);
     flex-direction: column;
-    justify-content: flex-start;
-    padding: var(--spacing-2xl) var(--spacing-xl);
-    gap: var(--spacing-lg);
+    gap: 0;
+    padding: 64px var(--spacing-lg) var(--spacing-lg);
+    background: var(--color-bg-secondary);
+    border-left: 1px solid var(--color-border);
+    box-shadow: var(--shadow-xl);
     transition: right var(--transition-base);
     z-index: 105;
-    border-left: 1px solid var(--glass-border);
-    box-shadow: var(--shadow-xl);
   }
 
   .nav-open {
@@ -436,29 +343,37 @@ export default {
   }
 
   .nav a {
-    width: 100%;
-    text-align: left;
-    padding: var(--spacing-md);
+    height: 44px;
+    border-bottom: 1px solid var(--color-border);
+    margin: 0;
+  }
+
+  .nav a.active {
+    border-bottom-color: var(--color-border);
+    color: var(--color-primary);
   }
 
   .menu-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
     z-index: 101;
+  }
+
+  .menu-toggle {
+    position: relative;
+    z-index: 110;
   }
 }
 
-@media (max-width: 480px) {
-  .logo h1 {
-    font-size: var(--font-size-lg);
+@media (max-width: 520px) {
+  .header-content {
+    gap: var(--spacing-sm);
   }
-  .profile-btn {
-    padding: var(--spacing-xs) var(--spacing-sm);
+
+  .segmented button {
+    padding: 4px 7px;
+    font-size: var(--font-size-xs);
   }
 }
 </style>

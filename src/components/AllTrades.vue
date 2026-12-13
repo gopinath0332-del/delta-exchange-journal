@@ -1,9 +1,10 @@
 <template>
   <div class="all-trades fade-in">
-    <div class="page-header mb-xl">
-      <h2>All Trades</h2>
-      <p>Complete history of your trading activity</p>
-      <div class="total-count">Total Trades: {{ trades.length }}</div>
+    <div class="page-header">
+      <div>
+        <h1>Trades</h1>
+        <p>{{ trades.length }} total</p>
+      </div>
     </div>
 
     <!-- Loading State -->
@@ -14,33 +15,17 @@
 
     <!-- Trades List -->
     <div v-else>
-      <div class="tabs-container no-scrollbar">
-        <div class="flex justify-center gap-sm mb-xl tabs-list">
-          <button
-            @click="activeTab = 'all'"
-            :class="['btn btn-secondary', activeTab === 'all' ? 'active-tab' : '']"
-          >
-            All Trades ({{ trades.length }})
-          </button>
-          <button
-            @click="activeTab = 'open'"
-            :class="['btn btn-secondary', activeTab === 'open' ? 'active-tab' : '']"
-          >
-            Open Trades ({{ openTrades.length }})
-          </button>
-          <button
-            @click="activeTab = 'partial'"
-            :class="['btn btn-secondary', activeTab === 'partial' ? 'active-tab' : '']"
-          >
-            Partial Trades ({{ partialTrades.length }})
-          </button>
-          <button
-            @click="activeTab = 'closed'"
-            :class="['btn btn-secondary', activeTab === 'closed' ? 'active-tab' : '']"
-          >
-            Closed Trades ({{ closedTrades.length }})
-          </button>
-        </div>
+      <div class="tabs" role="tablist">
+        <button
+          v-for="t in [['all', 'All', trades.length], ['open', 'Open', openTrades.length], ['partial', 'Partial', partialTrades.length], ['closed', 'Closed', closedTrades.length]]"
+          :key="t[0]"
+          role="tab"
+          :aria-selected="activeTab === t[0]"
+          :class="['tab', { active: activeTab === t[0] }]"
+          @click="activeTab = t[0]"
+        >
+          {{ t[1] }}<span class="count">{{ t[2] }}</span>
+        </button>
       </div>
 
       <TradeList :trades="filteredTrades" />
@@ -95,47 +80,7 @@ export default {
 <style scoped>
 .all-trades {
   min-height: 60vh;
-}
-
-.page-header {
-  text-align: center;
-}
-
-.page-header h2 {
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  font-size: var(--font-size-3xl);
-}
-
-.page-header p {
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-lg);
-}
-
-.total-count {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  margin-top: var(--spacing-xs);
-  font-weight: 500;
-}
-
-.active-tab {
-  background: var(--color-primary) !important;
-  color: white !important;
-  border-color: var(--color-primary) !important;
-}
-
-.tabs-container {
-  width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.tabs-list {
-  display: inline-flex;
-  min-width: 100%;
+  padding: var(--spacing-md) 0;
 }
 
 .loading-container {

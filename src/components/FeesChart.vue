@@ -5,6 +5,7 @@
 </template>
 
 <script>
+import { chartTheme } from '../utils/chartTheme';
 import { ref, onMounted, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 import { calculateDailyFeesMap } from '../utils/calculations';
@@ -54,6 +55,7 @@ export default {
 
       const ctx = chartCanvas.value.getContext('2d');
 
+      const t = chartTheme();
       chartInstance = new Chart(ctx, {
         type: 'bar', // Base type
         data: {
@@ -63,8 +65,8 @@ export default {
               type: 'bar',
               label: 'Daily Fees',
               data,
-              backgroundColor: '#6366f1',
-              borderColor: '#4f46e5',
+              backgroundColor: t.primary,
+              borderColor: t.primary,
               borderWidth: 1,
               borderRadius: 4,
               yAxisID: 'y',
@@ -73,7 +75,7 @@ export default {
               type: 'line',
               label: 'Cumulative Fees',
               data: cumulativeData,
-              borderColor: '#ef4444',
+              borderColor: t.loss,
               borderWidth: 2,
               pointRadius: 0,
               pointHoverRadius: 4,
@@ -91,10 +93,10 @@ export default {
               display: false,
             },
             tooltip: {
-              backgroundColor: 'rgba(30, 36, 66, 0.95)',
-              titleColor: '#f9fafb',
-              bodyColor: '#d1d5db',
-              borderColor: 'rgba(255, 255, 255, 0.1)',
+              backgroundColor: t.surface,
+              titleColor: t.title,
+              bodyColor: t.text,
+              borderColor: t.grid,
               borderWidth: 1,
               padding: 12,
               displayColors: false,
@@ -110,11 +112,11 @@ export default {
           scales: {
             x: {
               grid: {
-                color: 'rgba(255, 255, 255, 0.05)',
+                color: t.grid,
                 drawBorder: false,
               },
               ticks: {
-                color: '#9ca3af',
+                color: t.muted,
                 maxRotation: 0,
                 autoSkipPadding: 20,
               },
@@ -124,11 +126,11 @@ export default {
               display: true,
               position: 'left',
               grid: {
-                color: 'rgba(255, 255, 255, 0.05)',
+                color: t.grid,
                 drawBorder: false,
               },
               ticks: {
-                color: '#6366f1',
+                color: t.primary,
                 callback: (value) => formatAxisCurrency(value),
               },
             },
@@ -140,7 +142,7 @@ export default {
                 drawOnChartArea: false,
               },
               ticks: {
-                color: '#ef4444',
+                color: t.loss,
                 callback: (value) => formatAxisCurrency(value),
               },
             },

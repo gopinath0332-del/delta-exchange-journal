@@ -275,9 +275,7 @@ export default {
 }
 
 .trade-card:hover {
-  border-color: rgba(255, 255, 255, 0.2);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-lg);
+  border-color: var(--color-border-strong);
 }
 
 .trade-card.compact {

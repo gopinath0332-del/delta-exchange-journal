@@ -657,7 +657,6 @@ export function getCurrentStreak(trades) {
   return {
     count: streaks.currentStreak,
     type: streaks.currentStreakType,
-    emoji: streaks.currentStreakType === 'win' ? '🔥' : '❄️',
     message: streaks.currentStreakType === 'win'
       ? `${streaks.currentStreak} consecutive wins!`
       : streaks.currentStreakType === 'loss'

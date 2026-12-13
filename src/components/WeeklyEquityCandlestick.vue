@@ -8,6 +8,7 @@
 </template>
 
 <script>
+import { chartTheme, alpha } from '../utils/chartTheme';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 import { getTradePnL } from '../utils/calculations';
@@ -188,11 +189,11 @@ export default {
       if (!hasChartData.value) return;
 
       const candles = weeklyCandles.value;
-      const styles = getComputedStyle(document.documentElement);
-      const profitColor = styles.getPropertyValue('--color-profit').trim() || '#22c55e';
-      const lossColor = styles.getPropertyValue('--color-loss').trim() || '#ef4444';
-      const textColor = styles.getPropertyValue('--color-text-secondary').trim() || '#d1d5db';
-      const gridColor = 'rgba(255, 255, 255, 0.06)';
+      const t = chartTheme();
+      const profitColor = t.profit;
+      const lossColor = t.loss;
+      const textColor = t.text;
+      const gridColor = t.grid;
       const allValues = candles.flatMap((candle) => [candle.open, candle.high, candle.low, candle.close, props.initialEquity]);
       const minValue = Math.min(...allValues);
       const maxValue = Math.max(...allValues);
@@ -225,8 +226,8 @@ export default {
               candles,
               profitColor,
               lossColor,
-              profitFill: 'rgba(34, 197, 94, 0.16)',
-              lossFill: 'rgba(239, 68, 68, 0.16)',
+              profitFill: alpha(t.profit, 0.16),
+              lossFill: alpha(t.loss, 0.16),
             },
             equityBaseline: {
               value: props.initialEquity,
@@ -246,10 +247,10 @@ export default {
               },
             },
             tooltip: {
-              backgroundColor: 'rgba(30, 36, 66, 0.95)',
-              titleColor: '#f9fafb',
-              bodyColor: '#d1d5db',
-              borderColor: 'rgba(255, 255, 255, 0.1)',
+              backgroundColor: t.surface,
+              titleColor: t.title,
+              bodyColor: t.text,
+              borderColor: t.grid,
               borderWidth: 1,
               padding: 12,
               displayColors: false,

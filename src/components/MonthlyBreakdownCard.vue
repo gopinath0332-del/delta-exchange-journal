@@ -85,14 +85,14 @@ export default {
   color: var(--color-text-tertiary);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
   font-weight: 600;
 }
 
 .breakdown-table td {
   padding: var(--spacing-md) var(--spacing-md);
   font-size: var(--font-size-sm);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-text-primary) 5%, transparent);
 }
 
 .text-center {

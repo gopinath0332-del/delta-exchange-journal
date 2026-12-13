@@ -1,141 +1,112 @@
 <template>
   <div class="dashboard fade-in">
-    <!-- Header -->
-    <div class="dashboard-header">
-      <h1>Trading Journal Dashboard</h1>
-      <p>Track, analyze, and improve your trading performance</p>
+    <div class="page-header">
+      <div>
+        <h1>Overview</h1>
+        <p>{{ profileMode === 'PAPER' ? 'Paper' : 'Live' }} account · {{ selectedYear }}</p>
+      </div>
+      <div class="page-actions">
+        <label class="field-inline" for="globalYearFilter">
+          Year
+          <select v-model="selectedYear" id="globalYearFilter" class="select">
+            <option v-for="year in years" :key="year" :value="year">
+              {{ year }}
+            </option>
+          </select>
+        </label>
+      </div>
     </div>
 
-    <!-- Trade Counter -->
     <div class="mb-lg">
       <TradeCounter :totalTrades="trades.length" :profileMode="profileMode" />
-    </div>
-
-    <!-- Global Year Filter -->
-    <div class="global-filter-bar mb-lg">
-      <div class="filter-group">
-        <label for="globalYearFilter">Year</label>
-        <select v-model="selectedYear" id="globalYearFilter" class="select">
-          <option v-for="year in years" :key="year" :value="year">
-            {{ year }}
-          </option>
-        </select>
-      </div>
     </div>
 
     <!-- Key Stats Grid -->
       <div class="mb-lg">
         <!-- Hero Row: Always Visible -->
-        <div class="grid grid-cols-3 mb-lg">
+        <div class="grid grid-cols-3 gap-sm mb-lg">
           <StatsCard
             label="Net PnL"
             :value="formatCurrency(totalPnL)"
             :valueClass="totalPnL >= 0 ? 'profit' : 'loss'"
-            icon="💰"
-            :iconBg="totalPnL >= 0 ? 'var(--gradient-success)' : 'var(--gradient-danger)'"
           />
           <StatsCard
             label="Win Rate"
             :value="formatPercentage(winRate)"
-            valueClass="profit"
-            icon="🎯"
-            iconBg="var(--gradient-primary)"
           />
           <StatsCard
             label="Total Trades"
             :value="totalTrades"
             :subtitle="totalClosedTrades + ' closed'"
-            icon="📈"
-            iconBg="linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%)"
           />
           <StatsCard
             label="Avg Daily PnL"
             :value="formatCurrency(dailyStats.avgDailyPnL)"
             :valueClass="dailyStats.avgDailyPnL >= 0 ? 'profit' : 'loss'"
-            icon="📊"
-            :iconBg="dailyStats.avgDailyPnL >= 0 ? 'var(--gradient-success)' : 'var(--gradient-danger)'"
           />
           <StatsCard
             label="Total Fees"
             :value="formatCurrency(totalFees)"
             valueClass="loss"
-            icon="💸"
-            iconBg="var(--gradient-danger)"
           />
           <StatsCard
             label="Total Funding Charge"
             :value="formatCurrency(totalFunding)"
             :valueClass="totalFunding >= 0 ? 'profit' : 'loss'"
-            icon="🏦"
-            iconBg="var(--gradient-primary)"
           />
         </div>
 
         <!-- Detailed Metrics Tabs -->
-        <div class="glass-card p-xl">
-          <div class="tabs-container no-scrollbar">
-            <div class="flex justify-center gap-sm mb-xl tabs-list">
-              <button
-                @click="activeTab = 'daily'"
-                :class="['btn btn-secondary', activeTab === 'daily' ? 'active-tab' : '']"
-              >
-                Daily Performance
-              </button>
-              <button
-                @click="activeTab = 'consistency'"
-                :class="['btn btn-secondary', activeTab === 'consistency' ? 'active-tab' : '']"
-              >
-                Consistency
-              </button>
-              <button
-                @click="activeTab = 'financials'"
-                :class="['btn btn-secondary', activeTab === 'financials' ? 'active-tab' : '']"
-              >
-                Financials
-              </button>
-            </div>
+        <div class="glass-card p-lg">
+          <div class="tabs" role="tablist">
+            <button
+              v-for="t in [['daily', 'Daily'], ['consistency', 'Consistency'], ['financials', 'Financials']]"
+              :key="t[0]"
+              role="tab"
+              :aria-selected="activeTab === t[0]"
+              :class="['tab', { active: activeTab === t[0] }]"
+              @click="activeTab = t[0]"
+            >
+              {{ t[1] }}
+            </button>
           </div>
 
-          <div v-if="activeTab === 'daily'" class="grid grid-cols-4 gap-md">
-            <StatsCard label="Total Trading Days" :value="dailyStats.tradingDays" icon="📅" iconBg="var(--gradient-primary)" />
-            <StatsCard label="Winning Days" :value="dailyStats.winningDays" valueClass="profit" icon="☀️" iconBg="var(--gradient-success)" />
-            <StatsCard label="Loss Days" :value="dailyStats.lossDays" valueClass="loss" icon="🌧️" iconBg="var(--gradient-danger)" />
-            <StatsCard label="Max Profit Day" :value="formatCurrency(dailyStats.maxProfitDay)" valueClass="profit" icon="🚀" iconBg="var(--gradient-success)" />
-            <StatsCard label="Max Loss Day" :value="formatCurrency(dailyStats.maxLossDay)" valueClass="loss" icon="⚠️" iconBg="var(--gradient-danger)" />
+          <div v-if="activeTab === 'daily'" class="grid grid-cols-4 gap-sm kpi-grid">
+            <StatsCard label="Total Trading Days" :value="dailyStats.tradingDays" />
+            <StatsCard label="Winning Days" :value="dailyStats.winningDays" valueClass="profit" />
+            <StatsCard label="Loss Days" :value="dailyStats.lossDays" valueClass="loss" />
+            <StatsCard label="Max Profit Day" :value="formatCurrency(dailyStats.maxProfitDay)" valueClass="profit" />
+            <StatsCard label="Max Loss Day" :value="formatCurrency(dailyStats.maxLossDay)" valueClass="loss" />
           </div>
 
-          <div v-else-if="activeTab === 'consistency'" class="grid grid-cols-4 gap-md">
-            <StatsCard label="Max Win Streak" :value="streaks.longestWinStreak" valueClass="profit" icon="🔥" iconBg="var(--gradient-success)" />
-            <StatsCard label="Max Loss Streak" :value="streaks.longestLossStreak" valueClass="loss" icon="❄️" iconBg="var(--gradient-danger)" />
-            <StatsCard label="Avg Profit/Day" :value="formatCurrency(dailyAverages.avgProfitDay)" valueClass="profit" icon="📊" iconBg="var(--gradient-success)" />
-            <StatsCard label="Avg Loss/Day" :value="formatCurrency(dailyAverages.avgLossDay)" valueClass="loss" icon="📊" iconBg="var(--gradient-danger)" />
+          <div v-else-if="activeTab === 'consistency'" class="grid grid-cols-4 gap-sm kpi-grid">
+            <StatsCard label="Max Win Streak" :value="streaks.longestWinStreak" valueClass="profit" />
+            <StatsCard label="Max Loss Streak" :value="streaks.longestLossStreak" valueClass="loss" />
+            <StatsCard label="Avg Profit/Day" :value="formatCurrency(dailyAverages.avgProfitDay)" valueClass="profit" />
+            <StatsCard label="Avg Loss/Day" :value="formatCurrency(dailyAverages.avgLossDay)" valueClass="loss" />
           </div>
 
-          <div v-else-if="activeTab === 'financials'" class="grid grid-cols-4 gap-md">
-            <StatsCard label="Total Profit" :value="formatCurrency(grossTotals.totalProfit)" valueClass="profit" icon="📈" iconBg="var(--gradient-success)" />
-            <StatsCard label="Total Loss" :value="formatCurrency(grossTotals.totalLoss)" valueClass="loss" icon="📉" iconBg="var(--gradient-danger)" />
-            <StatsCard label="Total Fees" :value="formatCurrency(totalFees)" valueClass="loss" icon="💸" iconBg="var(--gradient-danger)" />
-            <StatsCard label="Total Funding" :value="formatCurrency(totalFunding)" :valueClass="totalFunding >= 0 ? 'profit' : 'loss'" icon="🏦" iconBg="var(--gradient-primary)" />
+          <div v-else-if="activeTab === 'financials'" class="grid grid-cols-4 gap-sm kpi-grid">
+            <StatsCard label="Total Profit" :value="formatCurrency(grossTotals.totalProfit)" valueClass="profit" />
+            <StatsCard label="Total Loss" :value="formatCurrency(grossTotals.totalLoss)" valueClass="loss" />
+            <StatsCard label="Total Fees" :value="formatCurrency(totalFees)" valueClass="loss" />
+            <StatsCard label="Total Funding" :value="formatCurrency(totalFunding)" :valueClass="totalFunding >= 0 ? 'profit' : 'loss'" />
             <StatsCard
               label="Sharpe Ratio"
               :value="sharpeRatio.toFixed(2)"
               :valueClass="sharpeRatio >= 1.0 ? 'profit' : sharpeRatio >= 0.5 ? 'neutral' : 'loss'"
-              icon="📈"
-              :iconBg="sharpeRatio >= 1.0 ? 'var(--gradient-success)' : sharpeRatio >= 0.5 ? 'linear-gradient(135deg, #6b7280 0%, #4b5563 100%)' : 'var(--gradient-danger)'"
             />
             <StatsCard
               label="Ending Account Equity"
               :value="formatCurrency(endingAccountEquity)"
               :valueClass="endingAccountEquity >= 0 ? 'profit' : 'loss'"
-              icon="🏦"
-              :iconBg="endingAccountEquity >= 0 ? 'var(--gradient-success)' : 'var(--gradient-danger)'"
             />
           </div>
         </div>
       </div>
 
       <!-- Performance Charts -->
-      <div class="glass-card p-xl mb-lg flex flex-col">
+      <div class="glass-card p-lg mb-lg flex flex-col">
         <div class="flex justify-between items-center mb-lg">
           <h3>Yearly PnL Curve</h3>
           <div class="text-muted text-sm">Cumulative growth for {{ selectedYear }}</div>
@@ -145,8 +116,8 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-xl mb-lg">
-        <div class="glass-card p-xl flex flex-col">
+      <div class="grid grid-cols-2 gap-lg mb-lg">
+        <div class="glass-card p-lg flex flex-col">
           <div class="flex justify-between items-center mb-lg">
             <h3>Monthly PnL Curve</h3>
             <div class="text-muted text-sm">Cumulative growth by month</div>
@@ -156,7 +127,7 @@
           </div>
         </div>
 
-        <div class="glass-card p-xl flex flex-col">
+        <div class="glass-card p-lg flex flex-col">
           <div class="flex justify-between items-center mb-lg">
             <h3>PnL by Symbol</h3>
             <div class="text-muted text-sm">PnL distribution per symbol</div>
@@ -168,7 +139,7 @@
       </div>
 
       <!-- Monthly Breakdown -->
-      <div class="glass-card p-xl mb-lg">
+      <div class="glass-card p-lg mb-lg">
         <div class="flex justify-between items-center mb-lg">
           <h3>Monthly Performance Breakdown</h3>
           <div class="text-muted text-sm">Detailed metrics by month for {{ selectedYear }}</div>
@@ -177,7 +148,7 @@
       </div>
 
       <!-- Open Trades -->
-      <div class="glass-card p-xl">
+      <div class="glass-card p-lg">
         <div class="flex justify-between items-center mb-lg">
           <h3>Open Trades</h3>
         </div>
@@ -354,94 +325,23 @@ export default {
 
 <style scoped>
 .dashboard {
-  padding: var(--spacing-xl) 0;
-}
-
-.dashboard-header {
-  margin-bottom: var(--spacing-2xl);
-  text-align: center;
-}
-
-.dashboard-header h1 {
-  background: var(--gradient-primary);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  margin-bottom: var(--spacing-sm);
-}
-
-.dashboard-header p {
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-lg);
-}
-
-.global-filter-bar {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.filter-group {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-}
-
-.filter-group label {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.loading-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 400px;
-  gap: var(--spacing-lg);
-}
-
-.quick-link-card {
-  text-align: center;
-  transition: transform var(--transition-base);
-}
-
-.icon-large {
-  font-size: 3rem;
-  margin-bottom: var(--spacing-md);
-}
-
-.quick-link-card h3 {
-  margin-bottom: var(--spacing-sm);
-}
-
-.hover-lift {
-  cursor: pointer;
-}
-
-.hover-lift:hover {
-  transform: translateY(-4px);
+  padding: var(--spacing-md) 0;
 }
 
 .text-muted {
   color: var(--color-text-muted);
 }
 
-.active-tab {
-  background: var(--color-primary) !important;
-  color: white !important;
-  border-color: var(--color-primary) !important;
+.text-sm {
+  font-size: var(--font-size-xs);
 }
 
-.tabs-container {
-  width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
+.dashboard h3 {
+  margin: 0;
 }
 
-.tabs-list {
-  display: inline-flex;
-  min-width: 100%;
+/* Tiles inside a panel: drop their own border, use hairline dividers */
+.kpi-grid :deep(.stats-card) {
+  background: var(--color-bg-primary);
 }
 </style>

@@ -25,7 +25,6 @@
           <tr v-if="sortedStats.length === 0">
             <td colspan="10" class="empty-state">
               <div class="empty-state-content">
-                <span class="empty-icon">📊</span>
                 <p class="empty-text">No symbol performance data available for this period.</p>
               </div>
             </td>
@@ -162,8 +161,6 @@ export default {
   border-radius: var(--radius-lg);
   border: 1px solid var(--glass-border);
   background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--glass-shadow);
 }
 
@@ -231,12 +228,11 @@ export default {
 }
 
 .table tr {
-  transition: transform var(--transition-fast), background-color var(--transition-fast);
+  transition: background-color var(--transition-fast);
 }
 
 .table tbody tr:not(.empty-state):hover {
   background: var(--color-surface-hover);
-  transform: translateY(-1px);
 }
 
 .table tr:last-child td {
@@ -248,8 +244,8 @@ export default {
 }
 
 .symbol-badge {
-  background: rgba(102, 126, 234, 0.12);
-  border: 1px solid rgba(102, 126, 234, 0.25);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 25%, transparent);
   padding: 4px 10px;
   border-radius: var(--radius-md);
   color: var(--color-primary-light);
@@ -261,8 +257,8 @@ export default {
 }
 
 .light-theme .symbol-badge {
-  background: rgba(102, 126, 234, 0.08);
-  border-color: rgba(102, 126, 234, 0.2);
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  border-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
   color: var(--color-primary-dark);
 }
 
@@ -277,12 +273,6 @@ export default {
   align-items: center;
   justify-content: center;
   gap: var(--spacing-md);
-}
-
-.empty-icon {
-  font-size: var(--font-size-3xl);
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.2));
-  animation: pulse 2s infinite ease-in-out;
 }
 
 .empty-text {

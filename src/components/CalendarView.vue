@@ -678,11 +678,11 @@ export default {
 }
 
 .calendar-day.profit-day {
-  background: rgba(34, 197, 94, 0.19);
+  background: color-mix(in srgb, var(--color-profit) 19%, transparent);
 }
 
 .calendar-day.loss-day {
-  background: rgba(239, 68, 68, 0.11);
+  background: color-mix(in srgb, var(--color-loss) 11%, transparent);
 }
 
 .calendar-day.selected-day {

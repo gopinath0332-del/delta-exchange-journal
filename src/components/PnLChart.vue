@@ -18,6 +18,7 @@
 </template>
 
 <script>
+import { chartTheme, alpha } from '../utils/chartTheme';
 import { ref, computed, onMounted, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 import { calculateCumulativePnL } from '../utils/calculations';
@@ -118,6 +119,7 @@ export default {
 
       const ctx = chartCanvas.value.getContext('2d');
 
+      const t = chartTheme();
       chartInstance = new Chart(ctx, {
         type: 'line',
         data: {
@@ -128,18 +130,18 @@ export default {
               data,
               fill: {
                 target: 'origin',
-                above: 'rgba(34, 197, 94, 0.2)', // green fill above zero
-                below: 'rgba(239, 68, 68, 0.2)'  // red fill below zero
+                above: alpha(t.profit, 0.2), // green fill above zero
+                below: alpha(t.loss, 0.2)  // red fill below zero
               },
               borderWidth: 3,
               tension: 0,
               pointRadius: 4,
               pointHoverRadius: 6,
               segment: {
-                borderColor: ctx => ctx.p1.parsed.y < 0 ? '#ef4444' : '#22c55e'
+                borderColor: ctx => ctx.p1.parsed.y < 0 ? t.loss : t.profit
               },
-              pointBackgroundColor: ctx => ctx.parsed && ctx.parsed.y < 0 ? '#ef4444' : '#22c55e',
-              pointBorderColor: '#fff',
+              pointBackgroundColor: ctx => ctx.parsed && ctx.parsed.y < 0 ? t.loss : t.profit,
+              pointBorderColor: t.surface,
               pointBorderWidth: 2,
             },
           ],
@@ -153,10 +155,10 @@ export default {
               display: false,
             },
             tooltip: {
-              backgroundColor: 'rgba(30, 36, 66, 0.95)',
-              titleColor: '#f9fafb',
-              bodyColor: '#d1d5db',
-              borderColor: 'rgba(255, 255, 255, 0.1)',
+              backgroundColor: t.surface,
+              titleColor: t.title,
+              bodyColor: t.text,
+              borderColor: t.grid,
               borderWidth: 1,
               padding: 12,
               displayColors: false,
@@ -171,22 +173,22 @@ export default {
           scales: {
             x: {
               grid: {
-                color: 'rgba(255, 255, 255, 0.05)',
+                color: t.grid,
                 drawBorder: false,
               },
               ticks: {
-                color: '#9ca3af',
+                color: t.muted,
                 maxRotation: 0,
                 autoSkipPadding: 20,
               },
             },
             y: {
               grid: {
-                color: 'rgba(255, 255, 255, 0.05)',
+                color: t.grid,
                 drawBorder: false,
               },
               ticks: {
-                color: '#9ca3af',
+                color: t.muted,
                 callback: (value) => formatAxisCurrency(value),
               },
             },

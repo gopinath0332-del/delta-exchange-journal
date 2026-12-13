@@ -17,6 +17,7 @@
 </template>
 
 <script>
+import { chartTheme, alpha } from '../utils/chartTheme';
 import { ref, onMounted, watch, onBeforeUnmount, computed } from 'vue';
 import Chart from 'chart.js/auto';
 import { calculateStreakDistribution } from '../utils/calculations';
@@ -68,6 +69,7 @@ export default {
 
       const ctx = chartRef.value.getContext('2d');
 
+      const t = chartTheme();
       chart = new Chart(ctx, {
         type: 'bar',
         data: {
@@ -76,16 +78,16 @@ export default {
             {
               label: 'Winning Streaks',
               data: winData,
-              backgroundColor: 'rgba(34, 197, 94, 0.6)',
-              borderColor: '#22c55e',
+              backgroundColor: alpha(t.profit, 0.6),
+              borderColor: t.profit,
               borderWidth: 1,
               borderRadius: 4,
             },
             {
               label: 'Losing Streaks',
               data: lossData,
-              backgroundColor: 'rgba(239, 68, 68, 0.6)',
-              borderColor: '#ef4444',
+              backgroundColor: alpha(t.loss, 0.6),
+              borderColor: t.loss,
               borderWidth: 1,
               borderRadius: 4,
             }
@@ -97,24 +99,24 @@ export default {
           plugins: {
             legend: {
               position: 'top',
-              labels: { color: '#94a3b8', boxWidth: 12, padding: 20 }
+              labels: { color: t.muted, boxWidth: 12, padding: 20 }
             },
             tooltip: {
-              backgroundColor: 'rgba(15, 23, 42, 0.9)',
-              titleColor: '#94a3b8',
-              bodyColor: '#fff',
+              backgroundColor: t.surface,
+              titleColor: t.muted,
+              bodyColor: t.title,
               padding: 12,
             }
           },
           scales: {
             x: {
               grid: { display: false },
-              ticks: { color: '#94a3b8' }
+              ticks: { color: t.muted }
             },
             y: {
-              grid: { color: 'rgba(255, 255, 255, 0.05)' },
-              ticks: { color: '#94a3b8', stepSize: 1 },
-              title: { display: true, text: 'Frequency (Count)', color: '#94a3b8', font: { size: 10 } }
+              grid: { color: t.grid },
+              ticks: { color: t.muted, stepSize: 1 },
+              title: { display: true, text: 'Frequency (Count)', color: t.muted, font: { size: 10 } }
             }
           }
         }
@@ -146,7 +148,7 @@ export default {
   display: flex;
   justify-content: space-around;
   padding: var(--spacing-md);
-  background: rgba(255, 255, 255, 0.03);
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
   border-radius: var(--radius-md);
 }
 

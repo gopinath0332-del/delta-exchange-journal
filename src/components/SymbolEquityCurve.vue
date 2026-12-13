@@ -65,6 +65,7 @@
 </template>
 
 <script>
+import { chartTheme, alpha } from '../utils/chartTheme';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 import { getTradePnL } from '../utils/calculations';
@@ -210,6 +211,7 @@ export default {
 
       const ctx = chartCanvas.value.getContext('2d');
 
+      const t = chartTheme();
       chartInstance = new Chart(ctx, {
         type: 'line',
         data: {
@@ -220,19 +222,19 @@ export default {
               data,
               fill: {
                 target: 'origin',
-                above: 'rgba(34, 197, 94, 0.2)',
-                below: 'rgba(239, 68, 68, 0.2)',
+                above: alpha(t.profit, 0.2),
+                below: alpha(t.loss, 0.2),
               },
               borderWidth: 3,
               tension: 0,
               pointRadius: 4,
               pointHoverRadius: 6,
               segment: {
-                borderColor: (ctx) => (ctx.p1.parsed.y < 0 ? '#ef4444' : '#22c55e'),
+                borderColor: (ctx) => (ctx.p1.parsed.y < 0 ? t.loss : t.profit),
               },
               pointBackgroundColor: (ctx) =>
-                ctx.parsed && ctx.parsed.y < 0 ? '#ef4444' : '#22c55e',
-              pointBorderColor: '#fff',
+                ctx.parsed && ctx.parsed.y < 0 ? t.loss : t.profit,
+              pointBorderColor: t.surface,
               pointBorderWidth: 2,
             },
           ],
@@ -246,10 +248,10 @@ export default {
               display: false,
             },
             tooltip: {
-              backgroundColor: 'rgba(30, 36, 66, 0.95)',
-              titleColor: '#f9fafb',
-              bodyColor: '#d1d5db',
-              borderColor: 'rgba(255, 255, 255, 0.1)',
+              backgroundColor: t.surface,
+              titleColor: t.title,
+              bodyColor: t.text,
+              borderColor: t.grid,
               borderWidth: 1,
               padding: 12,
               displayColors: false,
@@ -264,22 +266,22 @@ export default {
           scales: {
             x: {
               grid: {
-                color: 'rgba(255, 255, 255, 0.05)',
+                color: t.grid,
                 drawBorder: false,
               },
               ticks: {
-                color: '#9ca3af',
+                color: t.muted,
                 maxRotation: 0,
                 autoSkipPadding: 20,
               },
             },
             y: {
               grid: {
-                color: 'rgba(255, 255, 255, 0.05)',
+                color: t.grid,
                 drawBorder: false,
               },
               ticks: {
-                color: '#9ca3af',
+                color: t.muted,
                 callback: (value) => formatAxisCurrency(value),
               },
             },
@@ -348,8 +350,8 @@ export default {
   gap: 8px;
   margin-bottom: var(--spacing-lg);
   padding: 12px 14px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--color-text-primary) 3%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 6%, transparent);
   border-radius: var(--radius-lg);
 }
 
@@ -359,20 +361,20 @@ export default {
   gap: 2px;
   padding: 6px 14px;
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 6%, transparent);
   min-width: 90px;
   transition: background 0.2s ease;
 }
 
 .stat-pill:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--color-text-primary) 7%, transparent);
 }
 
 .stat-label {
   font-size: 10px;
   font-weight: 600;
-  color: var(--color-text-muted, #6b7280);
+  color: var(--color-text-muted, var(--color-text-muted));
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -380,15 +382,15 @@ export default {
 .stat-value {
   font-size: 13px;
   font-weight: 700;
-  color: var(--color-text-primary, #f9fafb);
+  color: var(--color-text-primary, var(--color-text-primary));
 }
 
 .stat-value.profit {
-  color: var(--color-profit, #22c55e);
+  color: var(--color-profit, var(--color-profit));
 }
 
 .stat-value.loss {
-  color: var(--color-loss, #ef4444);
+  color: var(--color-loss, var(--color-loss));
 }
 
 .empty-chart-state {

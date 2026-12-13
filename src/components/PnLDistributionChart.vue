@@ -8,6 +8,7 @@
 </template>
 
 <script>
+import { chartTheme } from '../utils/chartTheme';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 
@@ -161,12 +162,12 @@ export default {
       if (!hasDistributionData.value) return;
 
       const chartData = distribution.value;
-      const styles = getComputedStyle(document.documentElement);
-      const profitColor = styles.getPropertyValue('--color-profit').trim() || '#22c55e';
-      const lossColor = styles.getPropertyValue('--color-loss').trim() || '#ef4444';
-      const textColor = styles.getPropertyValue('--color-text-secondary').trim() || '#d1d5db';
-      const gridColor = 'rgba(255, 255, 255, 0.06)';
-      const cardBg = styles.getPropertyValue('--color-bg-primary').trim() || '#0a0e27';
+      const t = chartTheme();
+      const profitColor = t.profit;
+      const lossColor = t.loss;
+      const textColor = t.text;
+      const gridColor = t.grid;
+      const cardBg = t.surface;
 
       const markers = [
         chartData.avgLoss !== null
@@ -239,10 +240,10 @@ export default {
               },
             },
             tooltip: {
-              backgroundColor: 'rgba(30, 36, 66, 0.95)',
-              titleColor: '#f9fafb',
-              bodyColor: '#d1d5db',
-              borderColor: 'rgba(255, 255, 255, 0.1)',
+              backgroundColor: t.surface,
+              titleColor: t.title,
+              bodyColor: t.text,
+              borderColor: t.grid,
               borderWidth: 1,
               padding: 12,
               displayColors: false,

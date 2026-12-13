@@ -212,8 +212,6 @@ export default {
   position: fixed; /* Fixed to viewport to avoid overflow issues */
   z-index: 9999;
   background: var(--glass-bg);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--glass-border);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
   border-radius: var(--radius-md);
@@ -335,36 +333,36 @@ export default {
 
 /* Profit intensities */
 .day-cell.profit.intensity-1 {
-  background: rgba(34, 197, 94, 0.2);
+  background: color-mix(in srgb, var(--color-profit) 20%, transparent);
 }
 
 .day-cell.profit.intensity-2 {
-  background: rgba(34, 197, 94, 0.4);
+  background: color-mix(in srgb, var(--color-profit) 40%, transparent);
 }
 
 .day-cell.profit.intensity-3 {
-  background: rgba(34, 197, 94, 0.6);
+  background: color-mix(in srgb, var(--color-profit) 60%, transparent);
 }
 
 .day-cell.profit.intensity-4 {
-  background: rgba(34, 197, 94, 0.8);
+  background: color-mix(in srgb, var(--color-profit) 80%, transparent);
 }
 
 /* Loss intensities */
 .day-cell.loss.intensity-1 {
-  background: rgba(239, 68, 68, 0.2);
+  background: color-mix(in srgb, var(--color-loss) 20%, transparent);
 }
 
 .day-cell.loss.intensity-2 {
-  background: rgba(239, 68, 68, 0.4);
+  background: color-mix(in srgb, var(--color-loss) 40%, transparent);
 }
 
 .day-cell.loss.intensity-3 {
-  background: rgba(239, 68, 68, 0.6);
+  background: color-mix(in srgb, var(--color-loss) 60%, transparent);
 }
 
 .day-cell.loss.intensity-4 {
-  background: rgba(239, 68, 68, 0.8);
+  background: color-mix(in srgb, var(--color-loss) 80%, transparent);
 }
 
 /* Neutral */
@@ -404,35 +402,35 @@ export default {
 }
 
 .legend-cell.profit.intensity-1 {
-  background: rgba(34, 197, 94, 0.2);
+  background: color-mix(in srgb, var(--color-profit) 20%, transparent);
 }
 
 .legend-cell.profit.intensity-2 {
-  background: rgba(34, 197, 94, 0.4);
+  background: color-mix(in srgb, var(--color-profit) 40%, transparent);
 }
 
 .legend-cell.profit.intensity-3 {
-  background: rgba(34, 197, 94, 0.6);
+  background: color-mix(in srgb, var(--color-profit) 60%, transparent);
 }
 
 .legend-cell.profit.intensity-4 {
-  background: rgba(34, 197, 94, 0.8);
+  background: color-mix(in srgb, var(--color-profit) 80%, transparent);
 }
 
 .legend-cell.loss.intensity-1 {
-  background: rgba(239, 68, 68, 0.2);
+  background: color-mix(in srgb, var(--color-loss) 20%, transparent);
 }
 
 .legend-cell.loss.intensity-2 {
-  background: rgba(239, 68, 68, 0.4);
+  background: color-mix(in srgb, var(--color-loss) 40%, transparent);
 }
 
 .legend-cell.loss.intensity-3 {
-  background: rgba(239, 68, 68, 0.6);
+  background: color-mix(in srgb, var(--color-loss) 60%, transparent);
 }
 
 .legend-cell.loss.intensity-4 {
-  background: rgba(239, 68, 68, 0.8);
+  background: color-mix(in srgb, var(--color-loss) 80%, transparent);
 }
 
 @media (max-width: 768px) {

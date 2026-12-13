@@ -103,11 +103,12 @@ export default {
 }
 
 .rank-badge {
-  background: #3b82f6; /* Blue badge */
-  color: white;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  border-radius: var(--radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -133,7 +134,7 @@ export default {
 
 .bar-track {
   flex-grow: 1;
-  background: rgba(255, 255, 255, 0.05);
+  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
   height: 32px;
   border-radius: 6px;
   overflow: hidden;
@@ -150,15 +151,15 @@ export default {
 }
 
 .profit-bg {
-  background: #10b981; /* Green */
+  background: var(--color-profit);
 }
 
 .loss-bg {
-  background: #ef4444; /* Red */
+  background: var(--color-loss);
 }
 
 .bar-text {
-  color: white;
+  color: var(--color-bg-primary);
   font-weight: 700;
   font-size: 13px;
   white-space: nowrap;

@@ -160,7 +160,6 @@
 
         <!-- Empty state -->
         <div v-if="events.length === 0" class="events-empty">
-          <span class="events-empty-icon">📭</span>
           <p>No events recorded for this trade.</p>
           <button type="button" @click="addEvent" class="btn btn-secondary mt-md">Add First Event</button>
         </div>
@@ -469,13 +468,13 @@ export default {
 .header-icon {
   width: 48px;
   height: 48px;
-  background: rgba(102, 126, 234, 0.1);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
   border-radius: var(--radius-lg);
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 1.5rem;
-  border: 1px solid rgba(102, 126, 234, 0.2);
+  border: 1px solid color-mix(in srgb, var(--color-primary) 20%, transparent);
   flex-shrink: 0;
 }
 
@@ -529,8 +528,7 @@ export default {
 
 .tab-btn.active {
   background: var(--color-primary);
-  color: white;
-  box-shadow: var(--shadow-md);
+  color: var(--color-on-primary);
 }
 
 .tab-btn:not(.active):hover {
@@ -539,7 +537,7 @@ export default {
 }
 
 .tab-badge {
-  background: rgba(255,255,255,0.25);
+  background: color-mix(in srgb, var(--color-text-primary) 25%, transparent);
   color: inherit;
   border-radius: var(--radius-full);
   font-size: var(--font-size-xs);
@@ -548,8 +546,8 @@ export default {
 }
 
 .tab-btn:not(.active) .tab-badge {
-  background: var(--color-primary);
-  color: white;
+  background: var(--color-bg-tertiary);
+  color: var(--color-text-secondary);
 }
 
 .form-content {
@@ -670,7 +668,7 @@ export default {
 
 .btn-add-event {
   padding: var(--spacing-sm) var(--spacing-lg);
-  background: rgba(102, 126, 234, 0.12);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   border: 1px dashed var(--color-primary);
   border-radius: var(--radius-md);
   color: var(--color-primary-light);
@@ -683,7 +681,7 @@ export default {
 }
 
 .btn-add-event:hover {
-  background: rgba(102, 126, 234, 0.22);
+  background: color-mix(in srgb, var(--color-primary) 22%, transparent);
 }
 
 .events-empty {
@@ -698,7 +696,6 @@ export default {
   color: var(--color-text-muted);
 }
 
-.events-empty-icon { font-size: 2rem; margin-bottom: var(--spacing-sm); }
 .events-empty p { margin: 0; }
 
 .events-list {
@@ -717,7 +714,7 @@ export default {
 }
 
 .event-entry    { border-left-color: var(--color-primary); }
-.event-milestone { border-left-color: #fb7185; }
+.event-milestone { border-left-color: var(--color-loss); }
 .event-partial  { border-left-color: var(--color-warning); }
 .event-exit     { border-left-color: var(--color-profit); }
 
@@ -748,11 +745,11 @@ export default {
   letter-spacing: 0.5px;
 }
 
-.event-action-badge.event-entry     { background: rgba(37, 99, 235, 0.75);  color: #ffffff; border: 1px solid rgba(59, 130, 246, 0.6); }
-.event-action-badge.event-milestone  { background: rgba(225, 29, 72, 0.75);  color: #ffffff; border: 1px solid rgba(251, 113, 133, 0.6); }
-.event-action-badge.event-partial   { background: rgba(180, 83, 9, 0.75);   color: #ffffff; border: 1px solid rgba(217, 119, 6, 0.6); }
-.event-action-badge.event-exit      { background: rgba(22, 163, 74, 0.75);  color: #ffffff; border: 1px solid rgba(34, 197, 94, 0.6); }
-.event-action-badge.event-neutral   { background: rgba(75, 85, 99, 0.75);   color: #ffffff; border: 1px solid rgba(107, 114, 128, 0.6); }
+.event-action-badge.event-entry { background: color-mix(in srgb, var(--color-primary) 12%, transparent); color: var(--color-primary); border: 1px solid color-mix(in srgb, var(--color-primary) 40%, transparent); }
+.event-action-badge.event-milestone { background: color-mix(in srgb, var(--color-loss) 12%, transparent); color: var(--color-loss); border: 1px solid color-mix(in srgb, var(--color-loss) 40%, transparent); }
+.event-action-badge.event-partial { background: color-mix(in srgb, var(--color-warning) 12%, transparent); color: var(--color-warning); border: 1px solid color-mix(in srgb, var(--color-warning) 40%, transparent); }
+.event-action-badge.event-exit { background: color-mix(in srgb, var(--color-profit) 12%, transparent); color: var(--color-profit); border: 1px solid color-mix(in srgb, var(--color-profit) 40%, transparent); }
+.event-action-badge.event-neutral { background: color-mix(in srgb, var(--color-text-muted) 12%, transparent); color: var(--color-text-muted); border: 1px solid color-mix(in srgb, var(--color-text-muted) 40%, transparent); }
 
 .btn-remove-event {
   background: var(--color-loss-bg);
@@ -784,7 +781,7 @@ export default {
 .btn-spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
+  border: 2px solid color-mix(in srgb, var(--color-text-primary) 30%, transparent);
   border-top-color: white;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
