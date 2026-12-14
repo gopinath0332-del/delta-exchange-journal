@@ -257,6 +257,7 @@
 import { ref, onMounted } from 'vue';
 import { updateTrade, deleteTrade, createTrade } from '../firebase/tradeService';
 import { useJournalStore } from '../stores/journal';
+import { fromISTInput, istParts } from '../utils/calculations';
 
 export default {
   name: 'TradeEditForm',
@@ -302,14 +303,7 @@ export default {
       }));
     });
 
-    const toLocalDateTimeString = (date) => {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, '0');
-      const day = String(date.getDate()).padStart(2, '0');
-      const hours = String(date.getHours()).padStart(2, '0');
-      const minutes = String(date.getMinutes()).padStart(2, '0');
-      return `${year}-${month}-${day}T${hours}:${minutes}`;
-    };
+    const toLocalDateTimeString = (date) => istParts(date)?.input ?? '';
 
     const formatEventTimestamp = (ts) => {
       if (!ts) return '';
@@ -318,7 +312,7 @@ export default {
     };
 
     const updateEventTimestamp = (idx, value) => {
-      events.value[idx].timestamp = value ? new Date(value) : null;
+      events.value[idx].timestamp = value ? fromISTInput(value) : null;
     };
 
     const getPnLClass = (pnl) => {
@@ -388,7 +382,7 @@ export default {
 
         const updatedData = {
           ...formData.value,
-          entry_timestamp: entryDateStr.value,
+          entry_timestamp: fromISTInput(entryDateStr.value).toISOString(),
           events: serializedEvents,
         };
 

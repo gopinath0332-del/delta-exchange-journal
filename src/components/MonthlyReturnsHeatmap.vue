@@ -41,17 +41,10 @@
 
 <script>
 import { computed } from 'vue';
-import { getTradePnL } from '../utils/calculations';
+import { getTradeDate, getTradePnL, istDate, istParts } from '../utils/calculations';
 import { formatCurrency } from '../utils/formatters';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-const getTradeDate = (trade) => {
-  const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-  const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-
-  return rawExit && !isNaN(rawExit) ? rawExit : rawEntry;
-};
 
 const getTimestamp = (timestamp) => timestamp?.toDate?.() || (timestamp ? new Date(timestamp) : null);
 
@@ -73,8 +66,7 @@ export default {
           const date = getTradeDate(trade);
           if (!date || isNaN(date)) return;
 
-          const year = date.getFullYear();
-          const monthIndex = date.getMonth();
+          const { year, month: monthIndex } = istParts(date);
 
           if (!yearMap.has(year)) {
             yearMap.set(year, MONTHS.map((_, index) => ({
@@ -103,12 +95,13 @@ export default {
             const exitDate = getTimestamp(trade.exit_timestamp) || date;
             const start = entryDate && !isNaN(entryDate) ? entryDate : date;
             const end = exitDate && !isNaN(exitDate) && exitDate >= start ? exitDate : start;
-            const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-            const lastMonth = new Date(end.getFullYear(), end.getMonth(), 1);
+            const first = istParts(start);
+            const last = istParts(end);
+            let cursor = istDate(first.year, first.month);
+            const lastMonth = istDate(last.year, last.month);
 
             while (cursor <= lastMonth) {
-              const activeYear = cursor.getFullYear();
-              const activeMonthIndex = cursor.getMonth();
+              const { year: activeYear, month: activeMonthIndex } = istParts(cursor);
 
               if (!yearMap.has(activeYear)) {
                 yearMap.set(activeYear, MONTHS.map((_, index) => ({
@@ -123,14 +116,14 @@ export default {
               }
 
               const activeMonth = yearMap.get(activeYear)[activeMonthIndex];
-              const monthStart = new Date(activeYear, activeMonthIndex, 1);
-              const nextMonthStart = new Date(activeYear, activeMonthIndex + 1, 1);
+              const monthStart = istDate(activeYear, activeMonthIndex);
+              const nextMonthStart = istDate(activeYear, activeMonthIndex + 1);
               const activeStart = start > monthStart ? start : monthStart;
               const activeEnd = end < nextMonthStart ? end : nextMonthStart;
 
               activeMonth.marginEvents.push({ time: activeStart.getTime(), delta: margin });
               activeMonth.marginEvents.push({ time: activeEnd.getTime(), delta: -margin });
-              cursor.setMonth(cursor.getMonth() + 1);
+              cursor = nextMonthStart;
             }
           }
         });

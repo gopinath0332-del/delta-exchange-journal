@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   calculateAccountEquity,
+  getTradeDate,
+  istParts,
+  fromISTInput,
+  calculateMonthlyBreakdown,
+  calculateDailyPnLMap,
+  calculateTimeBasedPerformance,
   calculateEndingAccountEquity,
   getTradeGrossPnL,
   getTradeNetPnL,
@@ -95,18 +101,44 @@ test('calculates account equity using starting balance and realized PnL', () => 
       trading_fees: 10,
       funding_charges: 0,
       account_starting_equity: 1000,
-      exit_timestamp: new Date('2026-01-01T00:00:00Z'),
+      entry_timestamp: new Date('2026-01-01T00:00:00Z'),
     },
     {
       status: 'CLOSED',
       pnl: -50,
       trading_fees: 5,
       funding_charges: -2,
-      exit_timestamp: new Date('2026-01-02T00:00:00Z'),
+      entry_timestamp: new Date('2026-01-02T00:00:00Z'),
     },
   ];
 
   const curve = calculateAccountEquity(trades);
   assert.deepEqual(curve.map(point => point.equity), [1090, 1033]);
   assert.equal(calculateEndingAccountEquity(trades), 1033);
+});
+
+test('dates a trade by when it was closed, falling back to when it was opened', () => {
+  const entry = new Date('2026-11-28T06:00:00Z');
+  const exit = new Date('2026-12-02T06:00:00Z');
+  assert.equal(istParts(getTradeDate({ entry_timestamp: entry, exit_timestamp: exit })).month, 11);
+  assert.equal(istParts(getTradeDate({ entry_timestamp: entry })).month, 10);
+  assert.equal(istParts(getTradeDate({ entry_timestamp: entry, exit_timestamp: 'bad' })).month, 10);
+  assert.equal(getTradeDate({}), null);
+});
+
+test('buckets by the IST day, month and hour on any device timezone', () => {
+  // 30 Nov 19:00 UTC is 1 Dec 00:30 IST, a Tuesday
+  const trades = [{ status: 'CLOSED', pnl: 5, entry_timestamp: new Date('2026-11-30T19:00:00Z') }];
+  assert.equal(calculateMonthlyBreakdown(trades)[11].pnl, 5);
+  assert.deepEqual(calculateDailyPnLMap(trades), { '2026-12-01': 5 });
+  const { byDay, byHour } = calculateTimeBasedPerformance(trades);
+  assert.equal(byDay.find((d) => d.name === 'Tuesday').total, 1);
+  assert.equal(byHour[0].total, 1);
+});
+
+test('round-trips a datetime-local value as IST', () => {
+  const date = fromISTInput('2026-12-01T00:30');
+  assert.equal(date.toISOString(), '2026-11-30T19:00:00.000Z');
+  assert.equal(istParts(date).input, '2026-12-01T00:30');
+  assert.equal(istParts('not a date'), null);
 });

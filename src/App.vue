@@ -75,6 +75,9 @@
 
       <!-- Main Content -->
       <main class="app-main">
+        <div v-if="isNavigating" class="route-loader" role="status" aria-label="Loading page">
+          <div class="spinner"></div>
+        </div>
         <div class="container">
           <!-- keyed on theme: charts bake token colours into the canvas, so rebuild them on toggle -->
           <RouterView v-slot="{ Component }">
@@ -97,6 +100,7 @@
 <script>
 import { ref, onMounted, onUnmounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
+import { isNavigating } from './router';
 import { useJournalStore } from './stores/journal';
 import { TRADE_COLLECTION, OPTIONS_COLLECTION } from './firebase/constants';
 
@@ -147,6 +151,7 @@ export default {
       setProfileMode,
       isLightMode,
       isMenuOpen,
+      isNavigating,
       toggleTheme,
       TRADE_COLLECTION,
       OPTIONS_COLLECTION,
@@ -311,6 +316,15 @@ export default {
 .app-main {
   flex: 1;
   padding: var(--spacing-lg) 0 var(--spacing-2xl);
+}
+
+.route-loader {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 90;
 }
 
 @media (max-width: 900px) {

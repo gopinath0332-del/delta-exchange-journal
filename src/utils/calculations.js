@@ -5,12 +5,41 @@ const toFiniteNumber = (value) => {
   return Number.isFinite(number) ? number : 0;
 };
 
-const getTradeDate = (trade) => {
-  const raw = trade?.exit_timestamp?.toDate?.()
-    || (trade?.exit_timestamp ? new Date(trade.exit_timestamp) : null)
-    || trade?.entry_timestamp?.toDate?.()
-    || (trade?.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-  return raw instanceof Date && !Number.isNaN(raw.getTime()) ? raw : null;
+// All days, months and hours are Indian Standard Time, whatever the device's timezone.
+// IST is a fixed +05:30 with no daylight saving, so a plain offset is exact.
+export const IST_ZONE = 'Asia/Kolkata';
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+// month is 0-11 and day is 0 (Sunday) to 6, like the Date getters
+export function istParts(value) {
+  const shifted = new Date(new Date(value).getTime() + IST_OFFSET_MS);
+  if (Number.isNaN(shifted.getTime())) return null;
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth(),
+    date: shifted.getUTCDate(),
+    day: shifted.getUTCDay(),
+    hour: shifted.getUTCHours(),
+    key: shifted.toISOString().slice(0, 10), // YYYY-MM-DD
+    input: shifted.toISOString().slice(0, 16), // for <input type="datetime-local">
+  };
+}
+
+// Midnight IST; month and date may overflow, as with Date.UTC
+export const istDate = (year, month, date = 1) =>
+  new Date(Date.UTC(year, month, date) - IST_OFFSET_MS);
+
+// A datetime-local value typed as IST
+export const fromISTInput = (value) => new Date(`${value}+05:30`);
+
+// The date a trade is grouped and ordered by everywhere: when it was closed,
+// or when it was opened if it has no close date yet
+export const getTradeDate = (trade) => {
+  for (const value of [trade?.exit_timestamp, trade?.entry_timestamp]) {
+    const date = value?.toDate?.() || (value ? new Date(value) : null);
+    if (date && !Number.isNaN(date.getTime())) return date;
+  }
+  return null;
 };
 
 /**
@@ -294,20 +323,12 @@ export function calculateStrategyStats(trades) {
 export function calculateCumulativePnL(trades) {
   const closedTrades = trades
     .filter((t) => t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED')
-    .sort((a, b) => {
-      const rawA = a.exit_timestamp?.toDate?.() || (a.exit_timestamp ? new Date(a.exit_timestamp) : null);
-      const rawB = b.exit_timestamp?.toDate?.() || (b.exit_timestamp ? new Date(b.exit_timestamp) : null);
-      const dateA = (rawA && !isNaN(rawA)) ? rawA : (a.entry_timestamp?.toDate?.() || new Date(a.entry_timestamp));
-      const dateB = (rawB && !isNaN(rawB)) ? rawB : (b.entry_timestamp?.toDate?.() || new Date(b.entry_timestamp));
-      return dateA - dateB;
-    });
+    .sort((a, b) => getTradeDate(a) - getTradeDate(b));
 
   let cumulative = 0;
   return closedTrades.map((trade) => {
     cumulative += getTradePnL(trade);
-    const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-    const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-    const date = (rawExit && !isNaN(rawExit)) ? rawExit : rawEntry || new Date();
+    const date = getTradeDate(trade) || new Date();
     return {
       date,
       cumulativePnL: cumulative,
@@ -455,11 +476,9 @@ export function calculateMonthlyBreakdown(trades) {
   const closedTrades = trades.filter(t => t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED');
 
   closedTrades.forEach(trade => {
-    const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-    const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-    const exitDate = (rawExit && !isNaN(rawExit)) ? rawExit : rawEntry;
-    if (!exitDate || isNaN(exitDate)) return;
-    const monthIndex = exitDate.getMonth();
+    const date = getTradeDate(trade);
+    if (!date) return;
+    const monthIndex = istParts(date).month;
 
     if (monthIndex >= 0 && monthIndex < 12) {
       const stats = monthlyStats[monthIndex];
@@ -514,11 +533,9 @@ export function calculateMonthlyBreakdown(trades) {
 export function calculateDailyFeesMap(trades) {
   const dailyMap = {};
   trades.forEach(trade => {
-    const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-    const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-    const date = (rawExit && !isNaN(rawExit)) ? rawExit : rawEntry;
-    if (!date || isNaN(date)) return;
-    const dateKey = date.toISOString().split('T')[0];
+    const date = getTradeDate(trade);
+    if (!date) return;
+    const dateKey = istParts(date).key;
     dailyMap[dateKey] = (dailyMap[dateKey] || 0) + (trade.trading_fees || 0);
   });
   return dailyMap;
@@ -586,13 +603,7 @@ export function calculateTotalFunding(trades) {
 export function calculateStreaks(trades) {
   const closedTrades = trades
     .filter((t) => t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED')
-    .sort((a, b) => {
-      const rawA = a.exit_timestamp?.toDate?.() || (a.exit_timestamp ? new Date(a.exit_timestamp) : null);
-      const rawB = b.exit_timestamp?.toDate?.() || (b.exit_timestamp ? new Date(b.exit_timestamp) : null);
-      const dateA = (rawA && !isNaN(rawA)) ? rawA : (a.entry_timestamp?.toDate?.() || new Date(a.entry_timestamp));
-      const dateB = (rawB && !isNaN(rawB)) ? rawB : (b.entry_timestamp?.toDate?.() || new Date(b.entry_timestamp));
-      return dateA - dateB;
-    });
+    .sort((a, b) => getTradeDate(a) - getTradeDate(b));
 
   if (closedTrades.length === 0) {
     return {
@@ -678,11 +689,9 @@ export function calculateDailyPerformance(trades, daysToShow = 365) {
   const dailyData = {};
 
   closedTrades.forEach((trade) => {
-    const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-    const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-    const exitDate = (rawExit && !isNaN(rawExit)) ? rawExit : rawEntry;
-    if (!exitDate || isNaN(exitDate)) return;
-    const dateKey = exitDate.toISOString().split('T')[0]; // YYYY-MM-DD
+    const date = getTradeDate(trade);
+    if (!date) return;
+    const dateKey = istParts(date).key;
 
     if (!dailyData[dateKey]) {
       dailyData[dateKey] = {
@@ -702,9 +711,8 @@ export function calculateDailyPerformance(trades, daysToShow = 365) {
   const today = new Date();
 
   for (let i = daysToShow - 1; i >= 0; i--) {
-    const date = new Date(today);
-    date.setDate(date.getDate() - i);
-    const dateKey = date.toISOString().split('T')[0];
+    const date = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+    const dateKey = istParts(date).key;
 
     const dayData = dailyData[dateKey] || { pnl: 0, tradeCount: 0, trades: [] };
 
@@ -766,12 +774,9 @@ export function calculateTimeBasedPerformance(trades) {
   }));
 
   closedTrades.forEach(trade => {
-    const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-    const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-    const exitDate = (rawExit && !isNaN(rawExit)) ? rawExit : rawEntry;
-    if (!exitDate || isNaN(exitDate)) return;
-    const dayIndex = exitDate.getDay();
-    const hourIndex = exitDate.getHours();
+    const date = getTradeDate(trade);
+    if (!date) return;
+    const { day: dayIndex, hour: hourIndex } = istParts(date);
     const pnl = getTradePnL(trade);
 
     // Update Day Bucket
@@ -814,13 +819,7 @@ export function calculateMaxDrawdown(trades) {
   if (closedTrades.length === 0) return 0;
 
   // Sort by exit time
-  const sortedTrades = [...closedTrades].sort((a, b) => {
-    const rawA = a.exit_timestamp?.toDate?.() || (a.exit_timestamp ? new Date(a.exit_timestamp) : null);
-    const rawB = b.exit_timestamp?.toDate?.() || (b.exit_timestamp ? new Date(b.exit_timestamp) : null);
-    const timeA = (rawA && !isNaN(rawA)) ? rawA : (a.entry_timestamp?.toDate?.() || new Date(a.entry_timestamp));
-    const timeB = (rawB && !isNaN(rawB)) ? rawB : (b.entry_timestamp?.toDate?.() || new Date(b.entry_timestamp));
-    return timeA - timeB;
-  });
+  const sortedTrades = [...closedTrades].sort((a, b) => getTradeDate(a) - getTradeDate(b));
 
   let currentPnL = 0;
   let peak = 0;
@@ -886,11 +885,9 @@ export function calculateDailyPnLMap(trades) {
   const dailyMap = {};
   trades.forEach(trade => {
     if (trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED') {
-      const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-      const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-      const exitDate = (rawExit && !isNaN(rawExit)) ? rawExit : rawEntry;
-      if (!exitDate || isNaN(exitDate)) return;
-      const dateKey = exitDate.toISOString().split('T')[0];
+      const date = getTradeDate(trade);
+      if (!date) return;
+      const dateKey = istParts(date).key;
       dailyMap[dateKey] = (dailyMap[dateKey] || 0) + getTradePnL(trade);
     }
   });
@@ -1034,13 +1031,7 @@ export function calculateDisciplineScore(trade) {
 export function calculateStreakHistory(trades) {
   const closedTrades = trades
     .filter((t) => t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED')
-    .sort((a, b) => {
-      const rawA = a.exit_timestamp?.toDate?.() || (a.exit_timestamp ? new Date(a.exit_timestamp) : null);
-      const rawB = b.exit_timestamp?.toDate?.() || (b.exit_timestamp ? new Date(b.exit_timestamp) : null);
-      const dateA = (rawA && !isNaN(rawA)) ? rawA : (a.entry_timestamp?.toDate?.() || new Date(a.entry_timestamp));
-      const dateB = (rawB && !isNaN(rawB)) ? rawB : (b.entry_timestamp?.toDate?.() || new Date(b.entry_timestamp));
-      return dateA - dateB;
-    });
+    .sort((a, b) => getTradeDate(a) - getTradeDate(b));
 
   if (closedTrades.length === 0) return [];
 
@@ -1059,8 +1050,7 @@ export function calculateStreakHistory(trades) {
       currentCount = 1;
     }
 
-    const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-    const date = (rawExit && !isNaN(rawExit)) ? rawExit : (trade.entry_timestamp?.toDate?.() || new Date(trade.entry_timestamp));
+    const date = getTradeDate(trade) || new Date();
 
     history.push({
       date,
@@ -1079,13 +1069,7 @@ export function calculateStreakHistory(trades) {
 export function calculateStreakDistribution(trades) {
   const closedTrades = trades
     .filter((t) => t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED')
-    .sort((a, b) => {
-      const rawA = a.exit_timestamp?.toDate?.() || (a.exit_timestamp ? new Date(a.exit_timestamp) : null);
-      const rawB = b.exit_timestamp?.toDate?.() || (b.exit_timestamp ? new Date(b.exit_timestamp) : null);
-      const dateA = (rawA && !isNaN(rawA)) ? rawA : (a.entry_timestamp?.toDate?.() || new Date(a.entry_timestamp));
-      const dateB = (rawB && !isNaN(rawB)) ? rawB : (b.entry_timestamp?.toDate?.() || new Date(b.entry_timestamp));
-      return dateA - dateB;
-    });
+    .sort((a, b) => getTradeDate(a) - getTradeDate(b));
 
   if (closedTrades.length === 0) return { win: {}, loss: {} };
 

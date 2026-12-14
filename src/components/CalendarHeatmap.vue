@@ -83,7 +83,7 @@
 
 <script>
 import { computed, ref } from 'vue';
-import { calculateDailyPerformance, getTradePnL } from '../utils/calculations';
+import { calculateDailyPerformance, getTradePnL, IST_ZONE, istParts } from '../utils/calculations';
 import { formatCurrency, formatShortDate } from '../utils/formatters';
 
 export default {
@@ -119,14 +119,14 @@ export default {
       let weekIndex = 0;
 
       calendarData.value.forEach((day, index) => {
-        const month = day.date.getMonth();
-        const weekDay = day.date.getDay();
+        const month = istParts(day.date).month;
+        const weekDay = istParts(day.date).day;
         
         if (weekDay === 1) weekIndex++; // Monday starts a new week
         
         if (month !== currentMonth && weekDay === 1) {
           labels.push({
-            name: day.date.toLocaleDateString('en-US', { month: 'short' }),
+            name: day.date.toLocaleDateString('en-US', { month: 'short', timeZone: IST_ZONE }),
             index: month,
             gridColumn: Math.floor(weekIndex) + 1,
           });

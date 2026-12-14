@@ -182,6 +182,8 @@ import {
   getTradePnL,
   calculateSharpeRatio,
   calculateEndingAccountEquity,
+  getTradeDate,
+  istParts,
 } from '../utils/calculations';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 
@@ -206,26 +208,26 @@ export default {
     },
   },
   setup(props) {
-    const selectedYear = ref(new Date().getFullYear());
+    const selectedYear = ref(istParts(new Date()).year);
     const activeTab = ref('daily');
 
 
     // Computed statistics
     const closedTrades = computed(() =>
       props.trades.filter((t) => (t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED') &&
-        (t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp)).getFullYear() === selectedYear.value)
+        istParts(getTradeDate(t))?.year === selectedYear.value)
     );
 
     const openTrades = computed(() =>
       props.trades.filter((t) => t.status === 'OPEN' &&
-        (t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp)).getFullYear() === selectedYear.value)
+        istParts(getTradeDate(t))?.year === selectedYear.value)
     );
 
     // All trades with realized PnL (CLOSED + PARTIAL_CLOSED) for the selected year
     const pnlTrades = computed(() =>
       props.trades.filter((t) =>
         (t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED') &&
-        (t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp)).getFullYear() === selectedYear.value
+        istParts(getTradeDate(t))?.year === selectedYear.value
       )
     );
 
@@ -233,7 +235,7 @@ export default {
 
     const totalTrades = computed(() =>
       props.trades.filter((t) =>
-        (t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp)).getFullYear() === selectedYear.value
+        istParts(getTradeDate(t))?.year === selectedYear.value
       ).length
     );
 
@@ -253,7 +255,7 @@ export default {
 
     const recentTrades = computed(() =>
       props.trades
-        .filter(t => (t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp)).getFullYear() === selectedYear.value)
+        .filter(t => istParts(getTradeDate(t))?.year === selectedYear.value)
         .slice(0, 5)
     );
 
@@ -284,8 +286,8 @@ export default {
     const years = computed(() => {
       const activeYears = new Set();
       props.trades.forEach(trade => {
-        const date = trade.entry_timestamp?.toDate?.() || new Date(trade.entry_timestamp);
-        activeYears.add(date.getFullYear());
+        const date = getTradeDate(trade);
+        if (date) activeYears.add(istParts(date).year);
       });
       return Array.from(activeYears).sort((a, b) => b - a);
     });

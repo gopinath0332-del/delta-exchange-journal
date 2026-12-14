@@ -84,6 +84,12 @@ Routes: `/dashboard` (default), `/analytics`, `/trades`, `/calendar`. To add a p
   `tests/calculations.test.js` pins these rules, so extend it when you change them.
 - **Timestamps** are Firestore `Timestamp` objects. Use `ts?.toDate?.() || new Date(ts)`, or the
   formatters in `formatters.js`, which already do.
+- **Trade date:** every view groups, filters and orders trades by when they were closed
+  (`exit_timestamp`, or `entry_timestamp` while there is none), through `getTradeDate`.
+  Never bucket by one of the raw fields.
+- **Timezone:** everything is IST, never the device's zone or UTC. Use `istParts`, `istDate`,
+  `fromISTInput` and `IST_ZONE` from `calculations.js`; pass `timeZone: IST_ZONE` to
+  `toLocaleDateString`. Never call `getMonth`/`getHours` or slice `toISOString()` on a trade date.
 - **Open trades** have no meaningful realized `pnl`. Don't show it as realized.
 - **Filters** live in the URL query via `stores/filters.js`. A filter value has to match an
   `<option>` exactly, or the `<select>` renders blank.

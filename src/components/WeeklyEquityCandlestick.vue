@@ -11,38 +11,32 @@
 import { chartTheme, alpha } from '../utils/chartTheme';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
-import { getTradePnL } from '../utils/calculations';
+import {
+  getTradeDate,
+  getTradePnL,
+  IST_ZONE,
+  istDate,
+  istParts,
+} from '../utils/calculations';
 import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
 Chart.defaults.locale = 'en-IN';
 
-const getTradeDate = (trade) => {
-  const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-  const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-
-  return rawExit && !isNaN(rawExit) ? rawExit : rawEntry;
-};
-
+// Monday 00:00 IST
 const getWeekStart = (date) => {
-  const weekStart = new Date(date);
-  weekStart.setHours(0, 0, 0, 0);
-  const day = weekStart.getDay();
-  const offset = day === 0 ? -6 : 1 - day;
-  weekStart.setDate(weekStart.getDate() + offset);
-  return weekStart;
+  const { year, month, date: dayOfMonth, day } = istParts(date);
+  return istDate(year, month, dayOfMonth - ((day + 6) % 7));
 };
 
-const getWeekKey = (date) => getWeekStart(date).toISOString().slice(0, 10);
+const getWeekKey = (date) => istParts(getWeekStart(date)).key;
 
 const addWeeks = (date, count) => {
-  const result = new Date(date);
-  result.setDate(result.getDate() + count * 7);
-  return result;
+  return new Date(date.getTime() + count * 7 * 24 * 60 * 60 * 1000);
 };
 
 const formatWeekLabel = (date) =>
-  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: IST_ZONE });
 
 const equityCandlestickPlugin = {
   id: 'equityCandlesticks',
@@ -149,7 +143,7 @@ export default {
       let equity = props.initialEquity;
 
       for (let week = new Date(firstWeek); week <= lastWeek; week = addWeeks(week, 1)) {
-        const weekKey = week.toISOString().slice(0, 10);
+        const weekKey = istParts(week).key;
         const weekTrades = tradesByWeek.get(weekKey) || [];
         const open = equity;
         let high = equity;
@@ -285,8 +279,8 @@ export default {
                   const candle = candles[index];
                   if (!candle) return '';
                   const previous = candles[index - 1];
-                  if (!previous || candle.weekStart.getMonth() !== previous.weekStart.getMonth()) {
-                    return candle.weekStart.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+                  if (!previous || istParts(candle.weekStart).month !== istParts(previous.weekStart).month) {
+                    return candle.weekStart.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: IST_ZONE });
                   }
                   return '';
                 },

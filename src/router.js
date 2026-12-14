@@ -1,4 +1,13 @@
-import { createRouter, createWebHashHistory } from 'vue-router';
+import { ref } from 'vue';
+import {
+  createRouter,
+  createWebHashHistory,
+  isNavigationFailure,
+  NavigationFailureType,
+} from 'vue-router';
+
+// True while a navigation waits on its lazy page chunk.
+export const isNavigating = ref(false);
 
 const routes = [
   { path: '/', redirect: '/dashboard' },
@@ -42,7 +51,19 @@ router.beforeEach((to, from) => {
   if (from.fullPath) {
     sessionStorage.setItem(`scroll:${from.fullPath}`, String(window.scrollY));
   }
+  isNavigating.value = true;
   return true;
+});
+
+router.afterEach((to, from, failure) => {
+  // A cancelled navigation was replaced by a newer one that is still loading.
+  if (!isNavigationFailure(failure, NavigationFailureType.cancelled)) {
+    isNavigating.value = false;
+  }
+});
+
+router.onError(() => {
+  isNavigating.value = false;
 });
 
 export default router;

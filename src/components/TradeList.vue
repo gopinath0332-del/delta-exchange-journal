@@ -230,7 +230,7 @@ import { useRoute, useRouter } from 'vue-router';
 import TradeCard from './TradeCard.vue';
 import TradeEditForm from './TradeEditForm.vue';
 import { formatCurrency, formatShortDate } from '../utils/formatters';
-import { getTradePnL } from '../utils/calculations';
+import { getTradePnL, getTradeDate, istParts } from '../utils/calculations';
 import { useJournalStore } from '../stores/journal';
 import { useTradeFiltersStore } from '../stores/filters';
 import { TRADE_COLLECTION } from '../firebase/constants';
@@ -328,22 +328,13 @@ export default {
         result = result.filter((t) => t.strategy_name === strategyFilter.value);
       }
 
-      // Date range filter
-      if (startDate.value) {
-        const start = new Date(startDate.value);
-        start.setHours(0, 0, 0, 0);
+      // Date range filter: compare IST calendar days as YYYY-MM-DD strings
+      if (startDate.value || endDate.value) {
         result = result.filter((t) => {
-          const tradeDate = t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp);
-          return tradeDate >= start;
-        });
-      }
-
-      if (endDate.value) {
-        const end = new Date(endDate.value);
-        end.setHours(23, 59, 59, 999);
-        result = result.filter((t) => {
-          const tradeDate = t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp);
-          return tradeDate <= end;
+          const date = getTradeDate(t);
+          if (!date) return false;
+          const { key } = istParts(date);
+          return (!startDate.value || key >= startDate.value) && (!endDate.value || key <= endDate.value);
         });
       }
 
@@ -529,6 +520,7 @@ export default {
         copyingTrade.value = null;
       },
       journal,
+      TRADE_COLLECTION,
       // Virtual scroll exports
       containerRef,
       handleScroll,

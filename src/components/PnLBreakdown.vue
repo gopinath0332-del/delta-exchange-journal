@@ -42,7 +42,7 @@
 
 <script>
 import { ref, computed, watch } from 'vue';
-import { calculatePnLBySymbol } from '../utils/calculations';
+import { calculatePnLBySymbol, getTradeDate, istParts } from '../utils/calculations';
 import { formatCurrency } from '../utils/formatters';
 
 export default {
@@ -63,8 +63,8 @@ export default {
     const months = computed(() => {
       const activeMonths = new Set();
       props.trades.forEach(trade => {
-        const date = trade.entry_timestamp?.toDate?.() || new Date(trade.entry_timestamp);
-        activeMonths.add(date.getMonth());
+        const date = getTradeDate(trade);
+        if (date) activeMonths.add(istParts(date).month);
       });
 
       const result = [];
@@ -87,7 +87,7 @@ export default {
       }
 
       const now = new Date();
-      const currentMonthVal = String(now.getMonth() + 1).padStart(2, '0');
+      const currentMonthVal = String(istParts(now).month + 1).padStart(2, '0');
       const hasCurrentMonth = months.value.some(m => m.value === currentMonthVal);
 
       if (hasCurrentMonth) {
@@ -101,8 +101,8 @@ export default {
 
     const filteredTrades = computed(() => {
       return props.trades.filter(trade => {
-        const date = trade.entry_timestamp?.toDate?.() || new Date(trade.entry_timestamp);
-        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const date = getTradeDate(trade);
+        const month = date ? String(istParts(date).month + 1).padStart(2, '0') : null;
         return selectedMonth.value === 'all' || month === selectedMonth.value;
       });
     });

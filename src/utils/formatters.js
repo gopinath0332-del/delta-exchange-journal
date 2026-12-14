@@ -1,5 +1,6 @@
 // Formatting utilities for displaying data in a user-friendly way
 import { DateTime } from 'luxon';
+import { IST_ZONE } from './calculations.js';
 
 const NUMBER_LOCALE = 'en-IN';
 
@@ -112,7 +113,7 @@ export function formatDate(timestamp, format = 'LLL dd, yyyy HH:mm') {
   }
 
   try {
-    return DateTime.fromJSDate(date).toFormat(format);
+    return DateTime.fromJSDate(date, { zone: IST_ZONE }).toFormat(format);
   } catch (error) {
     console.error('Date formatting error:', error);
     return 'Invalid Date';

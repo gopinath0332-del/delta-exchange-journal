@@ -116,7 +116,7 @@
       <div class="insights-heading">
         <div>
           <h2>Performance insights</h2>
-          <p>Visible month × active filters · Closed trades, after fees · UTC</p>
+          <p>Visible month × active filters · Closed trades, after fees · IST</p>
         </div>
         <button class="matching-link" @click="scrollToMatchingTrades">
           View matching trades
@@ -184,7 +184,7 @@
 <script>
 import { computed, ref } from 'vue';
 import { DateTime } from 'luxon';
-import { getTradePnL } from '../utils/calculations';
+import { getTradePnL, getTradeDate, IST_ZONE } from '../utils/calculations';
 import { formatSignedCurrency } from '../utils/formatters';
 import TradeList from './TradeList.vue';
 
@@ -195,7 +195,7 @@ export default {
     trades: { type: Array, required: true },
   },
   setup(props) {
-    const currentDate = ref(DateTime.now());
+    const currentDate = ref(DateTime.now().setZone(IST_ZONE));
     const selectedDay = ref(null);
     const selectedAccount = ref('ALL');
     const selectedRange = ref('All');
@@ -217,15 +217,6 @@ export default {
       selectedDay.value = null;
     };
 
-    const toJSDate = (trade) => {
-      const rawExit = trade.exit_timestamp?.toDate?.() || trade.exit_timestamp;
-      const rawEntry = trade.entry_timestamp?.toDate?.() || trade.entry_timestamp;
-      const value = rawExit || rawEntry;
-      if (!value) return null;
-      const date = value instanceof Date ? value : new Date(value);
-      return isNaN(date) ? null : date;
-    };
-
     const accountFilteredTrades = computed(() => {
       if (selectedAccount.value === 'ALL') return props.trades;
       return props.trades.filter(trade => (trade.mode || 'LIVE').toUpperCase() === selectedAccount.value);
@@ -233,15 +224,15 @@ export default {
 
     const rangeFilteredTrades = computed(() => {
       if (selectedRange.value === 'All') return accountFilteredTrades.value;
-      const today = DateTime.now().startOf('day');
+      const today = DateTime.now().setZone(IST_ZONE).startOf('day');
       let start = null;
       if (selectedRange.value === 'YTD') start = today.startOf('year');
       if (selectedRange.value === '7D') start = today.minus({ days: 6 });
       if (selectedRange.value === '30D') start = today.minus({ days: 29 });
       if (selectedRange.value === '90D') start = today.minus({ days: 89 });
       return accountFilteredTrades.value.filter(trade => {
-        const date = toJSDate(trade);
-        return date && (!start || DateTime.fromJSDate(date) >= start);
+        const date = getTradeDate(trade);
+        return date && (!start || DateTime.fromJSDate(date, { zone: IST_ZONE }) >= start);
       });
     });
 
@@ -261,8 +252,8 @@ export default {
       while (cursor <= end) {
         const dateKey = cursor.toISODate();
         let trades = statusFilteredTrades.value.filter(trade => {
-          const date = toJSDate(trade);
-          return date && DateTime.fromJSDate(date).toISODate() === dateKey;
+          const date = getTradeDate(trade);
+          return date && DateTime.fromJSDate(date, { zone: IST_ZONE }).toISODate() === dateKey;
         });
         if (outcomeFilter.value === 'WIN') trades = trades.filter(trade => getTradePnL(trade) > 0);
         if (outcomeFilter.value === 'LOSS') trades = trades.filter(trade => getTradePnL(trade) < 0);
@@ -271,7 +262,7 @@ export default {
         days.push({
           date: cursor,
           isCurrentMonth: cursor.month === month.month,
-          isToday: cursor.hasSame(DateTime.now(), 'day'),
+          isToday: cursor.hasSame(DateTime.now().setZone(IST_ZONE), 'day'),
           trades,
           tradeCount: trades.length,
           pnl,
@@ -303,9 +294,9 @@ export default {
       const monthStart = currentDate.value.startOf('month');
       const monthEnd = monthStart.endOf('month');
       return statusFilteredTrades.value.filter(trade => {
-        const date = toJSDate(trade);
+        const date = getTradeDate(trade);
         if (!date) return false;
-        const tradeDate = DateTime.fromJSDate(date);
+        const tradeDate = DateTime.fromJSDate(date, { zone: IST_ZONE });
         const statusMatches = trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED';
         const outcomeMatches = outcomeFilter.value === 'ALL' ||
           (outcomeFilter.value === 'WIN' && getTradePnL(trade) > 0) ||

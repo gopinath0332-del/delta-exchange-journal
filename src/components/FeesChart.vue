@@ -8,7 +8,7 @@
 import { chartTheme } from '../utils/chartTheme';
 import { ref, onMounted, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
-import { calculateDailyFeesMap } from '../utils/calculations';
+import { calculateDailyFeesMap, IST_ZONE } from '../utils/calculations';
 import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
@@ -43,7 +43,7 @@ export default {
       }
 
       const labels = sortedDates.map(date => {
-        return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: IST_ZONE });
       });
       const data = sortedDates.map(date => dailyFeesMap[date]);
 

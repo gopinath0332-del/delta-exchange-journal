@@ -264,6 +264,8 @@ import {
   calculateTotalFees,
   calculateAverageFeePerTrade,
   calculateFeeToPnLRatio,
+  getTradeDate,
+  istParts,
 } from '../utils/calculations';
 
 import { formatCurrency, formatPercentage, formatRatio } from '../utils/formatters';
@@ -307,24 +309,21 @@ export default {
       { id: 'activity', label: 'Activity' },
     ];
 
-    const selectedYear = ref(new Date().getFullYear());
+    const selectedYear = ref(istParts(new Date()).year);
 
     const years = computed(() => {
       const yearSet = new Set();
       props.trades.forEach((t) => {
-        const d = t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp);
-        if (d && !isNaN(d)) yearSet.add(d.getFullYear());
+        const d = getTradeDate(t);
+        if (d) yearSet.add(istParts(d).year);
       });
-      const currentYear = new Date().getFullYear();
+      const currentYear = istParts(new Date()).year;
       yearSet.add(currentYear);
       return Array.from(yearSet).sort((a, b) => b - a);
     });
 
     const yearTrades = computed(() =>
-      props.trades.filter((t) => {
-        const d = t.entry_timestamp?.toDate?.() || new Date(t.entry_timestamp);
-        return d.getFullYear() === selectedYear.value;
-      })
+      props.trades.filter((t) => istParts(getTradeDate(t))?.year === selectedYear.value)
     );
 
     // Filter closed trades for analytics

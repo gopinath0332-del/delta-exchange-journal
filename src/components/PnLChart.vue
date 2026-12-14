@@ -1,6 +1,9 @@
 <template>
   <div class="pnl-chart">
     <div v-if="showMonthFilter" class="chart-header">
+      <div class="period-pnl">
+        PnL <strong :class="periodPnL >= 0 ? 'profit' : 'loss'">{{ formatCurrency(periodPnL) }}</strong>
+      </div>
       <div class="filters-row">
         <div class="filter-group">
           <label for="monthFilter">Month</label>
@@ -21,7 +24,13 @@
 import { chartTheme, alpha } from '../utils/chartTheme';
 import { ref, computed, onMounted, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
-import { calculateCumulativePnL } from '../utils/calculations';
+import {
+  calculateCumulativePnL,
+  calculateTotalPnL,
+  getTradeDate,
+  istParts,
+  IST_ZONE,
+} from '../utils/calculations';
 import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
@@ -49,9 +58,9 @@ export default {
       const activeMonths = new Set();
 
       props.trades.forEach(trade => {
-        const date = trade.entry_timestamp?.toDate?.() || new Date(trade.entry_timestamp);
+        const date = getTradeDate(trade);
         // Note: props.trades is already filtered by year from Dashboard.vue
-        activeMonths.add(date.getMonth());
+        if (date) activeMonths.add(istParts(date).month);
       });
 
       const result = [];
@@ -75,7 +84,7 @@ export default {
       }
 
       const now = new Date();
-      const currentMonthVal = String(now.getMonth() + 1).padStart(2, '0');
+      const currentMonthVal = String(istParts(now).month + 1).padStart(2, '0');
 
       // 2. Handle Month Default
       const hasCurrentMonth = months.value.some(m => m.value === currentMonthVal);
@@ -91,11 +100,14 @@ export default {
 
     const filteredTrades = computed(() => {
       return props.trades.filter(trade => {
-        const month = String((trade.entry_timestamp?.toDate?.() || new Date(trade.entry_timestamp)).getMonth() + 1).padStart(2, '0');
+        const date = getTradeDate(trade);
+        const month = date ? String(istParts(date).month + 1).padStart(2, '0') : null;
         const matchMonth = selectedMonth.value === 'all' || month === selectedMonth.value;
         return matchMonth;
       });
     });
+
+    const periodPnL = computed(() => calculateTotalPnL(filteredTrades.value));
 
     const createChart = () => {
       if (!chartCanvas.value) return;
@@ -113,7 +125,7 @@ export default {
 
       // Only display labels for months that actually have data
       const labels = cumulativeData.map((d) =>
-        d.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        d.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: IST_ZONE })
       );
       const data = cumulativeData.map((d) => d.cumulativePnL);
 
@@ -221,6 +233,8 @@ export default {
       chartCanvas,
       selectedMonth,
       months,
+      periodPnL,
+      formatCurrency,
     };
   },
 };
@@ -234,8 +248,14 @@ export default {
 
 .chart-header {
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
   margin-bottom: var(--spacing-md);
+}
+
+.period-pnl {
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-sm);
 }
 
 .filters-row {

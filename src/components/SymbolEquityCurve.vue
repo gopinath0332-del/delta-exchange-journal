@@ -68,17 +68,11 @@
 import { chartTheme, alpha } from '../utils/chartTheme';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
-import { getTradePnL } from '../utils/calculations';
+import { getTradeDate, getTradePnL, IST_ZONE } from '../utils/calculations';
 import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
 Chart.defaults.locale = 'en-IN';
-
-const getTradeDate = (trade) => {
-  const rawExit = trade.exit_timestamp?.toDate?.() || (trade.exit_timestamp ? new Date(trade.exit_timestamp) : null);
-  const rawEntry = trade.entry_timestamp?.toDate?.() || (trade.entry_timestamp ? new Date(trade.entry_timestamp) : null);
-  return rawExit && !isNaN(rawExit) ? rawExit : rawEntry;
-};
 
 export default {
   name: 'SymbolEquityCurve',
@@ -205,7 +199,7 @@ export default {
 
       const dataPoints = cumulativeData.value;
       const labels = dataPoints.map((d) =>
-        d.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+        d.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: IST_ZONE })
       );
       const data = dataPoints.map((d) => d.cumulativePnL);
 
