@@ -1,39 +1,46 @@
 <template>
-  <div class="trade-counter-card glass-card p-xl">
-    <div class="counter-header">
+  <div class="trade-counter-card glass-card">
+    <div class="counter-row">
       <h3>Trade Counter</h3>
-      <div class="counter-actions">
-        <button @click="showReset = !showReset" class="btn btn-secondary btn-sm">
-          {{ showReset ? 'Cancel' : 'Reset' }}
-        </button>
-      </div>
+      <span v-if="loading" class="text-muted">Loading counter...</span>
+      <template v-else>
+        <p class="remaining" role="status">
+          <span class="count-value">{{ remainingCount }}</span> trades remaining
+        </p>
+        <template v-if="targetCount > 0">
+          <progress
+            class="counter-progress"
+            :value="usedCount"
+            :max="targetCount"
+            aria-label="Trades used of target"
+          ></progress>
+          <span class="used-label">{{ usedCount }} / {{ targetCount }} used</span>
+        </template>
+      </template>
+      <button
+        @click="showReset = !showReset"
+        class="btn btn-secondary btn-sm reset-toggle"
+        :disabled="loading"
+        :aria-expanded="showReset"
+      >
+        {{ showReset ? 'Cancel' : 'Reset' }}
+      </button>
     </div>
 
-    <div class="counter-body">
-      <div v-if="loading" class="flex justify-center p-lg">
-        <span class="text-muted">Loading counter...</span>
+    <div v-if="showReset" class="reset-form">
+      <div class="flex gap-sm">
+        <input
+          v-model.number="resetValue"
+          type="number"
+          class="input"
+          aria-label="Target trades"
+          placeholder="Target trades (e.g. 20)"
+        />
+        <button @click="handleReset" class="btn btn-primary">Apply</button>
       </div>
-      <template v-else>
-        <div class="remaining-display">
-          <span class="count-value">{{ remainingCount }}</span>
-          <span class="count-label">Trades Remaining</span>
-        </div>
-
-        <div v-if="showReset" class="reset-form mt-lg">
-          <div class="flex gap-sm">
-            <input
-              v-model.number="resetValue"
-              type="number"
-              class="input"
-              placeholder="Target trades (e.g. 20)"
-            />
-            <button @click="handleReset" class="btn btn-primary">Apply</button>
-          </div>
-          <p class="text-xs text-muted mt-sm">
-            Sets a new target. The count will reduce with each new trade added.
-          </p>
-        </div>
-      </template>
+      <p class="text-xs text-muted mt-sm">
+        Sets a new target. The count will reduce with each new trade added.
+      </p>
     </div>
   </div>
 </template>
@@ -94,6 +101,11 @@ export default {
       return Math.max(0, remaining);
     });
 
+    // Clamped: deleted trades or overshooting the target must not push the bar out of range.
+    const usedCount = computed(() =>
+      Math.min(targetCount.value, Math.max(0, targetCount.value - remainingCount.value))
+    );
+
     const handleReset = async () => {
       try {
         await updateTradeCounter(props.profileMode, resetValue.value, props.totalTrades);
@@ -108,6 +120,8 @@ export default {
       resetValue,
       loading,
       remainingCount,
+      targetCount,
+      usedCount,
       handleReset,
     };
   },
@@ -116,47 +130,67 @@ export default {
 
 <style scoped>
 .trade-counter-card {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 180px;
+  padding: var(--spacing-sm) var(--spacing-md);
 }
 
-.counter-header {
+.counter-row {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  margin-bottom: var(--spacing-md);
+  gap: var(--spacing-sm) var(--spacing-md);
 }
 
-.counter-header h3 {
+.counter-row h3 {
   margin: 0;
-  font-size: var(--font-size-lg);
+  font-size: var(--font-size-sm);
   color: var(--color-text-secondary);
 }
 
-.remaining-display {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: var(--spacing-md);
+.remaining {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-tertiary);
 }
 
 .count-value {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: var(--font-size-4xl);
+  font-size: var(--font-size-xl);
   font-weight: 500;
-  line-height: 1;
   color: var(--color-text-primary);
 }
 
-.count-label {
-  font-size: var(--font-size-sm);
+.counter-progress {
+  flex: 1;
+  min-width: 120px;
+  height: 6px;
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-full);
+  overflow: hidden;
+  background: var(--color-bg-tertiary);
+}
+
+.counter-progress::-webkit-progress-bar {
+  background: var(--color-bg-tertiary);
+}
+
+.counter-progress::-webkit-progress-value {
+  background: var(--color-primary);
+}
+
+.counter-progress::-moz-progress-bar {
+  background: var(--color-primary);
+}
+
+.used-label {
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  margin-top: var(--spacing-xs);
+}
+
+.reset-toggle {
+  margin-left: auto;
 }
 
 .btn-sm {
@@ -165,6 +199,7 @@ export default {
 }
 
 .reset-form {
+  margin-top: var(--spacing-sm);
   animation: fadeIn 0.2s ease-out;
 }
 
