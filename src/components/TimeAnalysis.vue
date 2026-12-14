@@ -1,39 +1,29 @@
 <template>
   <div class="time-analysis">
-    <!-- Day of Week Chart -->
-    <div class="glass-card p-xl">
-      <h3 class="mb-md">Performance by Day</h3>
-      <div class="symbol-list-container">
-        <div v-if="dayStats.length === 0" class="text-muted text-center py-xl">
-          No data available
-        </div>
-        <div v-else class="symbol-list">
-          <div v-for="(stat, index) in dayStats" :key="stat.name" class="symbol-row">
-            <div class="symbol-info">
-              <span class="rank-badge">{{ index + 1 }}</span>
-              <span class="symbol-name">{{ stat.name }}</span>
-              <span class="trade-count">({{ stat.total }} trades)</span>
-            </div>
-            <div class="bar-track">
-              <div 
-                class="bar-fill" 
-                :class="stat.pnl >= 0 ? 'profit-bg' : 'loss-bg'"
-                :style="{ width: `${(Math.abs(stat.pnl) / maxAbsPnL) * 100}%` }"
-              >
-                <span class="bar-text">{{ formatCurrency(stat.pnl) }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+    <section>
+      <h4>By day of week</h4>
+      <div class="time-chart">
+        <canvas ref="dayCanvas" role="img" aria-label="Net PnL by day of week"></canvas>
       </div>
-    </div>
+    </section>
+    <section>
+      <h4>By hour of day (IST)</h4>
+      <div class="time-chart">
+        <canvas ref="hourCanvas" role="img" aria-label="Net PnL by hour of day"></canvas>
+      </div>
+    </section>
   </div>
 </template>
 
 <script>
-import { computed } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { Chart, registerables } from 'chart.js';
+import { chartTheme } from '../utils/chartTheme';
 import { calculateTimeBasedPerformance } from '../utils/calculations';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatAxisCurrency, formatPercentage } from '../utils/formatters';
+
+Chart.register(...registerables);
+Chart.defaults.locale = 'en-IN';
 
 export default {
   name: 'TimeAnalysis',
@@ -44,134 +34,82 @@ export default {
     },
   },
   setup(props) {
-    const dayStats = computed(() => {
-      if (!props.trades.length) return [];
-      const { byDay } = calculateTimeBasedPerformance(props.trades);
-      // Sort chronologically from Sunday to Saturday
-      const dayOrder = {
-        'Sunday': 0, 'Monday': 1, 'Tuesday': 2, 
-        'Wednesday': 3, 'Thursday': 4, 'Friday': 5, 'Saturday': 6
-      };
-      return byDay.sort((a, b) => dayOrder[a.name] - dayOrder[b.name]);
-    });
+    const dayCanvas = ref(null);
+    const hourCanvas = ref(null);
+    let charts = [];
 
-    const maxAbsPnL = computed(() => {
-      if (dayStats.value.length === 0) return 1;
-      return Math.max(...dayStats.value.map(s => Math.abs(s.pnl)));
-    });
+    const barChart = (canvas, buckets, labelOf, t) =>
+      new Chart(canvas, {
+        type: 'bar',
+        data: {
+          labels: buckets.map(labelOf),
+          datasets: [{
+            data: buckets.map((b) => b.pnl),
+            backgroundColor: buckets.map((b) => (b.pnl < 0 ? t.loss : t.profit)),
+            borderRadius: 2,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: t.surface,
+              titleColor: t.title,
+              bodyColor: t.text,
+              borderColor: t.grid,
+              borderWidth: 1,
+              displayColors: false,
+              callbacks: {
+                label: ({ dataIndex }) => {
+                  const b = buckets[dataIndex];
+                  return [
+                    `PnL: ${formatCurrency(b.pnl, '$', 2)}`,
+                    `Trades: ${b.total}`,
+                    `Win rate: ${formatPercentage(b.winRate, 1)}`,
+                  ];
+                },
+              },
+            },
+          },
+          scales: {
+            x: { grid: { display: false }, ticks: { color: t.muted, maxRotation: 0 } },
+            y: { grid: { color: t.grid }, ticks: { color: t.muted, callback: (value) => formatAxisCurrency(value) } },
+          },
+        },
+      });
 
-    return { 
-      dayStats, 
-      maxAbsPnL, 
-      formatCurrency 
+    const destroy = () => charts.forEach((chart) => chart.destroy());
+
+    const render = () => {
+      if (!dayCanvas.value || !hourCanvas.value) return;
+      destroy();
+      const { byDay, byHour } = calculateTimeBasedPerformance(props.trades);
+      const t = chartTheme();
+      charts = [
+        barChart(dayCanvas.value, byDay, (d) => d.name.slice(0, 3), t),
+        barChart(hourCanvas.value, byHour, (h) => h.label.slice(0, 2), t),
+      ];
     };
+
+    onMounted(render);
+    watch(() => props.trades, render, { deep: true });
+    onBeforeUnmount(destroy);
+
+    return { dayCanvas, hourCanvas };
   },
 };
 </script>
 
 <style scoped>
-/* Custom List UI (matches Symbol Performance) */
-.symbol-list-container {
-  max-height: 400px;
-  overflow-y: auto;
-  padding-right: var(--spacing-sm);
+.time-analysis {
+  display: grid;
+  gap: var(--spacing-xl);
 }
 
-.symbol-list-container::-webkit-scrollbar {
-  width: 6px;
-}
-.symbol-list-container::-webkit-scrollbar-thumb {
-  background-color: var(--glass-border);
-  border-radius: 4px;
-}
-
-.symbol-row {
-  display: flex;
-  align-items: center;
-  margin-bottom: 12px;
-}
-
-.symbol-info {
-  display: flex;
-  align-items: center;
-  width: 180px; /* fixed width for labels */
-  flex-shrink: 0;
-}
-
-.rank-badge {
-  background: var(--color-bg-tertiary);
-  color: var(--color-text-secondary);
-  font-family: var(--font-mono);
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: bold;
-  margin-right: 12px;
-  flex-shrink: 0;
-}
-
-.symbol-name {
-  font-weight: 700;
-  color: var(--color-text-primary);
-  margin-right: 8px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.trade-count {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
-
-.bar-track {
-  flex-grow: 1;
-  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
-  height: 32px;
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  border-radius: 6px;
-  min-width: fit-content;
-  transition: width 0.5s ease-out;
-}
-
-.profit-bg {
-  background: var(--color-profit);
-}
-
-.loss-bg {
-  background: var(--color-loss);
-}
-
-.bar-text {
-  color: var(--color-bg-primary);
-  font-weight: 700;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-@media (max-width: 768px) {
-  .symbol-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .symbol-info {
-    width: 100%;
-    margin-bottom: 6px;
-  }
-  .bar-track {
-    width: 100%;
-  }
+.time-chart {
+  position: relative;
+  height: 240px;
 }
 </style>

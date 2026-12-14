@@ -1,6 +1,12 @@
 <template>
   <div class="pnl-distribution-chart">
-    <canvas v-show="hasDistributionData" ref="chartCanvas"></canvas>
+    <canvas
+      v-show="hasDistributionData"
+      ref="chartCanvas"
+      role="img"
+      aria-label="Histogram of return on margin per trade"
+    ></canvas>
+    <p v-if="outlierNote" class="chart-note">Counted in the end bars: {{ outlierNote }}</p>
     <div v-if="!hasDistributionData" class="empty-chart-state">
       No return percentage data available
     </div>
@@ -9,6 +15,7 @@
 
 <script>
 import { chartTheme } from '../utils/chartTheme';
+import { buildHistogram, calculateTradePnLPercentage } from '../utils/calculations';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
 
@@ -58,16 +65,6 @@ const markerPlugin = {
 
 Chart.register(markerPlugin);
 
-const niceStep = (rawStep) => {
-  if (!Number.isFinite(rawStep) || rawStep <= 0) return 10;
-
-  const exponent = Math.floor(Math.log10(rawStep));
-  const fraction = rawStep / Math.pow(10, exponent);
-  const niceFraction = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
-
-  return niceFraction * Math.pow(10, exponent);
-};
-
 const formatPercent = (value) => `${value.toFixed(Math.abs(value) >= 10 ? 0 : 1)}%`;
 
 export default {
@@ -82,73 +79,30 @@ export default {
     const chartCanvas = ref(null);
     let chartInstance = null;
 
+    // Return on margin, the same figure the trade cards show (not the stored pnl_percentage)
     const returns = computed(() =>
       props.trades
-        .filter((trade) => trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED')
-        .map((trade) => Number(trade.pnl_percentage))
-        .filter((value) => Number.isFinite(value))
+        .filter((trade) => (trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED')
+          && (Number(trade.margin_used) > 0 || Number.isFinite(trade.pnl_percentage)))
+        .map(calculateTradePnLPercentage)
     );
 
     const hasDistributionData = computed(() => returns.value.length > 0);
 
-    const distribution = computed(() => {
-      if (!hasDistributionData.value) {
-        return {
-          bins: [],
-          min: 0,
-          max: 0,
-          binSize: 10,
-          avgLoss: null,
-          avgProfit: null,
-        };
-      }
+    const average = (list) => (list.length ? list.reduce((sum, v) => sum + v, 0) / list.length : null);
 
-      const values = returns.value;
-      const losses = values.filter((value) => value < 0);
-      const profits = values.filter((value) => value > 0);
-      const avgLoss = losses.length
-        ? losses.reduce((sum, value) => sum + value, 0) / losses.length
-        : null;
-      const avgProfit = profits.length
-        ? profits.reduce((sum, value) => sum + value, 0) / profits.length
-        : null;
+    const distribution = computed(() => ({
+      ...buildHistogram(returns.value),
+      avgLoss: average(returns.value.filter((v) => v < 0)),
+      avgProfit: average(returns.value.filter((v) => v > 0)),
+    }));
 
-      const minValue = Math.min(...values, avgLoss ?? 0, 0);
-      const maxValue = Math.max(...values, avgProfit ?? 0, 0);
-      const binSize = niceStep((maxValue - minValue || 10) / 10);
-      let min = Math.floor(minValue / binSize) * binSize;
-      let max = Math.ceil(maxValue / binSize) * binSize;
-      if (min === max) {
-        min -= binSize;
-        max += binSize;
-      }
-      const binCount = Math.max(1, Math.round((max - min) / binSize));
-      const bins = Array.from({ length: binCount }, (_, index) => {
-        const start = min + index * binSize;
-        const end = start + binSize;
-
-        return {
-          start,
-          end,
-          center: start + binSize / 2,
-          count: 0,
-        };
-      });
-
-      values.forEach((value) => {
-        const rawIndex = Math.floor((value - min) / binSize);
-        const index = Math.min(Math.max(rawIndex, 0), bins.length - 1);
-        bins[index].count += 1;
-      });
-
-      return {
-        bins,
-        min,
-        max,
-        binSize,
-        avgLoss,
-        avgProfit,
-      };
+    const outlierNote = computed(() => {
+      const { below, above, min, max } = distribution.value;
+      return [
+        below ? `${below} below ${formatPercent(min)}` : '',
+        above ? `${above} above ${formatPercent(max)}` : '',
+      ].filter(Boolean).join(', ');
     });
 
     const createChart = () => {
@@ -197,7 +151,7 @@ export default {
             {
               label: 'Number of trades',
               data: chartData.bins.map((bin) => ({
-                x: bin.center,
+                x: (bin.start + bin.end) / 2,
                 y: bin.count,
                 start: bin.start,
                 end: bin.end,
@@ -226,18 +180,6 @@ export default {
             },
             pnlDistributionMarkers: {
               markers,
-            },
-            title: {
-              display: true,
-              text: 'P&L Distribution',
-              color: textColor,
-              font: {
-                size: 16,
-                weight: '700',
-              },
-              padding: {
-                bottom: 8,
-              },
             },
             tooltip: {
               backgroundColor: t.surface,
@@ -317,12 +259,19 @@ export default {
     return {
       chartCanvas,
       hasDistributionData,
+      outlierNote,
     };
   },
 };
 </script>
 
 <style scoped>
+.chart-note {
+  margin: var(--spacing-sm) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+
 .pnl-distribution-chart {
   position: relative;
   width: 100%;

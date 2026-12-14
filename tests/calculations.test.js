@@ -15,6 +15,12 @@ import {
   getTradeRealizedPnL,
   getTradeUnrealizedPnL,
   validateTradeQuantityConsistency,
+  getTradeYears,
+  calculateExpectancy,
+  calculateSideStats,
+  calculateDailyFeesMap,
+  percentile,
+  buildHistogram,
 } from '../src/utils/calculations.js';
 
 test('uses event exit PnL for gross PnL on partial and multiple exits', () => {
@@ -141,4 +147,53 @@ test('round-trips a datetime-local value as IST', () => {
   assert.equal(date.toISOString(), '2026-11-30T19:00:00.000Z');
   assert.equal(istParts(date).input, '2026-12-01T00:30');
   assert.equal(istParts('not a date'), null);
+});
+
+test('lists years with trades, newest first, else the current IST year', () => {
+  const trades = [
+    { exit_timestamp: '2025-03-01T00:00:00Z' },
+    { exit_timestamp: '2026-03-01T00:00:00Z' },
+  ];
+  assert.deepEqual(getTradeYears(trades), [2026, 2025]);
+  assert.deepEqual(getTradeYears([]), [istParts(new Date()).year]);
+});
+
+test('expectancy and long/short stats count only closed trades', () => {
+  const trades = [
+    { status: 'CLOSED', entry_side: 'buy', pnl: 30 },
+    { status: 'CLOSED', entry_side: 'BUY', pnl: -10 },
+    { status: 'CLOSED', entry_side: 'sell', pnl: -5 },
+    { status: 'OPEN', entry_side: 'sell', pnl: 500 },
+  ];
+  assert.equal(calculateExpectancy(trades), 5);
+  assert.equal(calculateExpectancy([]), 0);
+
+  const [long, short] = calculateSideStats(trades);
+  assert.deepEqual(long, { side: 'Long', count: 2, winRate: 50, pnl: 20, expectancy: 10, profitFactor: 3 });
+  assert.equal(short.count, 1);
+  assert.equal(short.pnl, -5);
+});
+
+test('daily fees count as a cost whatever their stored sign', () => {
+  const day = { exit_timestamp: '2026-03-01T06:00:00Z' };
+  assert.deepEqual(
+    calculateDailyFeesMap([{ ...day, trading_fees: 2 }, { ...day, trading_fees: -3 }]),
+    { '2026-03-01': 5 }
+  );
+});
+
+test('percentile interpolates and ignores input order', () => {
+  assert.equal(percentile([5, 1, 3], 50), 3);
+  assert.equal(percentile([0, 10], 25), 2.5);
+  assert.equal(percentile([], 99), 0);
+});
+
+test('histogram counts outliers in the end bins instead of stretching the axis', () => {
+  const values = [...Array.from({ length: 200 }, (_, i) => (i % 100) - 50), 2400];
+  const { bins, max, above } = buildHistogram(values);
+  assert.ok(max <= 100);
+  assert.equal(above, 1);
+  assert.equal(bins.reduce((sum, b) => sum + b.count, 0), values.length);
+  assert.ok(bins.some((b) => b.start === 0 || b.end === 0));
+  assert.deepEqual(buildHistogram([]).bins, []);
 });

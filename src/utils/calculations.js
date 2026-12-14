@@ -268,54 +268,6 @@ export function getWorstTrade(trades) {
 }
 
 /**
- * Calculate statistics by strategy
- * @param {Array} trades - Array of trade objects
- * @returns {Object} Object with strategy names as keys and stats as values
- */
-export function calculateStrategyStats(trades) {
-  const closedTrades = trades.filter((t) => (t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED'));
-  const strategyStats = {};
-
-  closedTrades.forEach((trade) => {
-    const strategyName = trade.strategy_name || 'Unknown';
-
-    if (!strategyStats[strategyName]) {
-      strategyStats[strategyName] = {
-        totalTrades: 0,
-        winningTrades: 0,
-        losingTrades: 0,
-        totalPnL: 0,
-        winRate: 0,
-        averagePnL: 0,
-      };
-    }
-
-    const stats = strategyStats[strategyName];
-    stats.totalTrades += 1;
-
-    const pnl = getTradePnL(trade);
-    stats.totalPnL += pnl;
-    if (pnl > 0) {
-      stats.winningTrades += 1;
-    } else if (pnl < 0) {
-      stats.losingTrades += 1;
-    }
-  });
-
-  // Calculate derived metrics
-  Object.values(strategyStats).forEach((stats) => {
-    stats.winRate =
-      stats.totalTrades > 0
-        ? (stats.winningTrades / stats.totalTrades) * 100
-        : 0;
-    stats.averagePnL =
-      stats.totalTrades > 0 ? stats.totalPnL / stats.totalTrades : 0;
-  });
-
-  return strategyStats;
-}
-
-/**
  * Calculate cumulative PnL over time
  * @param {Array} trades - Array of trade objects (should be sorted by date)
  * @returns {Array} Array of {date, cumulativePnL} objects
@@ -536,7 +488,7 @@ export function calculateDailyFeesMap(trades) {
     const date = getTradeDate(trade);
     if (!date) return;
     const dateKey = istParts(date).key;
-    dailyMap[dateKey] = (dailyMap[dateKey] || 0) + (trade.trading_fees || 0);
+    dailyMap[dateKey] = (dailyMap[dateKey] || 0) + Math.abs(toFiniteNumber(trade.trading_fees));
   });
   return dailyMap;
 }
@@ -655,103 +607,6 @@ export function calculateStreaks(trades) {
     longestWinStreak,
     longestLossStreak,
   };
-}
-
-/**
- * Get the current active streak details
- * @param {Array} trades - Array of trade objects
- * @returns {Object} Current streak information
- */
-export function getCurrentStreak(trades) {
-  const streaks = calculateStreaks(trades);
-
-  return {
-    count: streaks.currentStreak,
-    type: streaks.currentStreakType,
-    message: streaks.currentStreakType === 'win'
-      ? `${streaks.currentStreak} consecutive wins!`
-      : streaks.currentStreakType === 'loss'
-      ? `${streaks.currentStreak} consecutive losses`
-      : 'No trades yet',
-  };
-}
-
-/**
- * Calculate daily performance data for calendar heatmap
- * @param {Array} trades - Array of trade objects
- * @param {number} daysToShow - Number of days to show (default 365)
- * @returns {Array} Array of {date, pnl, tradeCount, color, trades} objects
- */
-export function calculateDailyPerformance(trades, daysToShow = 365) {
-  const closedTrades = trades.filter((t) => (t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED'));
-
-  // Create a map of date -> {pnl, count, trades}
-  const dailyData = {};
-
-  closedTrades.forEach((trade) => {
-    const date = getTradeDate(trade);
-    if (!date) return;
-    const dateKey = istParts(date).key;
-
-    if (!dailyData[dateKey]) {
-      dailyData[dateKey] = {
-        pnl: 0,
-        tradeCount: 0,
-        trades: [],
-      };
-    }
-
-    dailyData[dateKey].pnl += getTradePnL(trade);
-    dailyData[dateKey].tradeCount += 1;
-    dailyData[dateKey].trades.push(trade);
-  });
-
-  // Generate array for last N days
-  const result = [];
-  const today = new Date();
-
-  for (let i = daysToShow - 1; i >= 0; i--) {
-    const date = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
-    const dateKey = istParts(date).key;
-
-    const dayData = dailyData[dateKey] || { pnl: 0, tradeCount: 0, trades: [] };
-
-    // Determine color intensity based on PnL
-    let color = 'neutral';
-    let intensity = 0;
-
-    if (dayData.tradeCount > 0) {
-      if (dayData.pnl > 0) {
-        color = 'profit';
-        // Scale intensity based on PnL (you can adjust these thresholds)
-        if (dayData.pnl > 500) intensity = 4;
-        else if (dayData.pnl > 200) intensity = 3;
-        else if (dayData.pnl > 50) intensity = 2;
-        else intensity = 1;
-      } else if (dayData.pnl < 0) {
-        color = 'loss';
-        if (dayData.pnl < -500) intensity = 4;
-        else if (dayData.pnl < -200) intensity = 3;
-        else if (dayData.pnl < -50) intensity = 2;
-        else intensity = 1;
-      } else {
-        color = 'neutral';
-        intensity = 1;
-      }
-    }
-
-    result.push({
-      date,
-      dateKey,
-      pnl: dayData.pnl,
-      tradeCount: dayData.tradeCount,
-      trades: dayData.trades,
-      color,
-      intensity,
-    });
-  }
-
-  return result;
 }
 
 /**
@@ -963,67 +818,6 @@ export function calculateDailyAverages(dailyPnLMap) {
 }
 
 /**
- * Calculate a proprietary Discipline Score for a trade
- * Compares actual exit prices to intended Take Profit/Stop Loss levels.
- * @param {Object} trade - Trade object
- * @returns {number|null} Score from 0-100, or null if plan data missing
- */
-export function calculateDisciplineScore(trade) {
-  let { entry_price, exit_price, take_profit, stop_loss, entry_side, r_multiple, pnl } = trade;
-  
-  // OPTION 2: REVERSE ENGINEERING & BENCHMARKING
-  // 1. Infer Stop Loss from R-Multiple if missing
-  if (!stop_loss && r_multiple && pnl) {
-    const plannedRisk = Math.abs(pnl / r_multiple);
-    const isLong = entry_side?.toLowerCase() === 'buy' || entry_side?.toLowerCase() === 'long';
-    stop_loss = isLong ? (entry_price - plannedRisk) : (entry_price + plannedRisk);
-  }
-
-  // 2. Infer Take Profit using a 2:1 RR Benchmark if missing
-  if (!take_profit && stop_loss && entry_price) {
-    const plannedRisk = Math.abs(entry_price - stop_loss);
-    const isLong = entry_side?.toLowerCase() === 'buy' || entry_side?.toLowerCase() === 'long';
-    // Assume a standard 2:1 Reward-to-Risk ratio for the "Plan"
-    const plannedReward = plannedRisk * 2;
-    take_profit = isLong ? (entry_price + plannedReward) : (entry_price - plannedReward);
-  }
-
-  // If we still don't have enough data to form a plan, we can't score
-  if (!stop_loss || !take_profit || !exit_price || !entry_price) return null;
-
-  const isLong = entry_side?.toLowerCase() === 'buy' || entry_side?.toLowerCase() === 'long';
-  const plannedRisk = Math.abs(entry_price - stop_loss);
-  const plannedReward = Math.abs(take_profit - entry_price);
-  
-  if (plannedRisk === 0 || plannedReward === 0) return null;
-
-  const actualPnL = isLong ? (exit_price - entry_price) : (entry_price - exit_price);
-  
-  if (actualPnL >= 0) {
-    // WINNING TRADE
-    const ratio = actualPnL / plannedReward;
-    
-    // If we hit or exceeded the 2R target, perfect score (100)
-    if (ratio >= 0.95) return 100; 
-    
-    // Penalize "fearful" early exits (capturing less than the 2R benchmark)
-    return Math.max(0, Math.min(100, Math.round(ratio * 100)));
-  } else {
-    // LOSING TRADE
-    const actualRisk = Math.abs(actualPnL);
-    
-    // If we exited at or before our planned stop, perfect discipline (100)
-    if (actualRisk <= plannedRisk * 1.05) { // 5% buffer for slippage
-      return 100;
-    } else {
-      // If we moved our stop loss (lost more than planned), heavy penalty
-      const riskRatio = actualRisk / plannedRisk;
-      return Math.max(0, Math.round(100 / riskRatio));
-    }
-  }
-}
-
-/**
  * Calculate the history of streaks for charting
  * @param {Array} trades - Array of trade objects
  * @returns {Array} Array of { date, count } where count is positive for wins, negative for losses
@@ -1118,4 +912,107 @@ export function calculateSharpeRatio(trades) {
   const dailySharpe = mean / stdDev;
   // Annualize for 24/7 trading (sqrt of 365 days)
   return dailySharpe * Math.sqrt(365);
+}
+
+/**
+ * Years that have trades, newest first. Falls back to the current IST year when there
+ * are none, so a year picker never opens on an empty year.
+ * @param {Array} trades
+ * @returns {number[]}
+ */
+export function getTradeYears(trades) {
+  const years = new Set();
+  trades.forEach((trade) => {
+    const date = getTradeDate(trade);
+    if (date) years.add(istParts(date).year);
+  });
+  if (years.size === 0) years.add(istParts(new Date()).year);
+  return [...years].sort((a, b) => b - a);
+}
+
+/**
+ * Average net PnL per closed trade.
+ * @param {Array} trades
+ * @returns {number}
+ */
+export function calculateExpectancy(trades) {
+  const count = trades.filter((t) => t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED').length;
+  return count ? calculateTotalPnL(trades) / count : 0;
+}
+
+/**
+ * Long vs short results, by entry side (buy/long, sell/short).
+ * @param {Array} trades
+ * @returns {Array<{side: string, count: number, winRate: number, pnl: number, expectancy: number, profitFactor: number|null}>}
+ */
+export function calculateSideStats(trades) {
+  const sides = [['Long', ['buy', 'long']], ['Short', ['sell', 'short']]];
+  return sides.map(([side, names]) => {
+    const matching = trades.filter(
+      (t) => (t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED')
+        && names.includes(String(t.entry_side || '').toLowerCase())
+    );
+    return {
+      side,
+      count: matching.length,
+      winRate: calculateWinRate(matching),
+      pnl: calculateTotalPnL(matching),
+      expectancy: calculateExpectancy(matching),
+      profitFactor: calculateProfitFactor(matching),
+    };
+  });
+}
+
+/**
+ * Percentile with linear interpolation, used to keep outliers from stretching chart axes.
+ * @param {number[]} values
+ * @param {number} p - 0 to 100
+ * @returns {number} 0 when there are no values
+ */
+export function percentile(values, p) {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const rank = (p / 100) * (sorted.length - 1);
+  const low = Math.floor(rank);
+  const high = Math.ceil(rank);
+  return sorted[low] + (sorted[high] - sorted[low]) * (rank - low);
+}
+
+const niceStep = (rawStep) => {
+  if (!Number.isFinite(rawStep) || rawStep <= 0) return 10;
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const fraction = rawStep / magnitude;
+  return (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * magnitude;
+};
+
+/**
+ * Histogram over the 1st-99th percentile range; values outside it are counted in the
+ * end bins, so a few extreme values cannot squash everything into two bars.
+ * @param {number[]} values
+ * @returns {{bins: Array<{start: number, end: number, count: number}>, min: number, max: number, binSize: number, below: number, above: number}}
+ */
+export function buildHistogram(values) {
+  if (values.length === 0) return { bins: [], min: 0, max: 0, binSize: 0, below: 0, above: 0 };
+  const low = Math.min(percentile(values, 1), 0);
+  const high = Math.max(percentile(values, 99), 0);
+  const binSize = niceStep((high - low || 10) / 20);
+  const min = Math.floor(low / binSize) * binSize;
+  const max = Math.max(Math.ceil(high / binSize) * binSize, min + binSize);
+  const bins = Array.from({ length: Math.round((max - min) / binSize) }, (_, i) => ({
+    start: min + i * binSize,
+    end: min + (i + 1) * binSize,
+    count: 0,
+  }));
+  values.forEach((value) => {
+    const index = Math.min(Math.max(Math.floor((value - min) / binSize), 0), bins.length - 1);
+    bins[index].count += 1;
+  });
+  return {
+    bins,
+    min,
+    max,
+    binSize,
+    below: values.filter((v) => v < min).length,
+    above: values.filter((v) => v > max).length,
+  };
 }

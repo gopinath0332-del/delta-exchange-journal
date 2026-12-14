@@ -221,7 +221,7 @@ export default {
               },
               borderWidth: 3,
               tension: 0,
-              pointRadius: 4,
+              pointRadius: data.length > 60 ? 0 : 4,
               pointHoverRadius: 6,
               segment: {
                 borderColor: (ctx) => (ctx.p1.parsed.y < 0 ? t.loss : t.profit),

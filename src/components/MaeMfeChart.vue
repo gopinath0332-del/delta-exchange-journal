@@ -1,6 +1,12 @@
 <template>
   <div class="mae-mfe-chart">
-    <canvas v-show="hasChartData" ref="chartCanvas"></canvas>
+    <canvas
+      v-show="hasChartData"
+      ref="chartCanvas"
+      role="img"
+      aria-label="Scatter plot of worst adverse move against best unrealised profit per trade"
+    ></canvas>
+    <p v-if="pinnedCount" class="chart-note">{{ pinnedCount }} extreme trades are pinned to the edge; hover for real values.</p>
     <div v-if="!hasChartData" class="empty-chart-state">
       No MAE / MFE data available
     </div>
@@ -11,7 +17,7 @@
 import { chartTheme, alpha } from '../utils/chartTheme';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
-import { getTradePnL } from '../utils/calculations';
+import { getTradePnL, percentile } from '../utils/calculations';
 import { formatCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
@@ -63,6 +69,14 @@ export default {
 
     const hasChartData = computed(() => chartTrades.value.length > 0);
 
+    // Scale to the 99th percentile; the few points beyond it are pinned to the edge
+    const axisMax = computed(() =>
+      niceMax(percentile(chartTrades.value.flatMap((t) => [t.x, t.y]), 99))
+    );
+    const pinnedCount = computed(() =>
+      chartTrades.value.filter((t) => t.x > axisMax.value || t.y > axisMax.value).length
+    );
+
     const createChart = () => {
       if (!chartCanvas.value) return;
 
@@ -79,8 +93,14 @@ export default {
       const textColor = t.text;
       const gridColor = t.grid;
       const referenceColor = alpha(t.text, 0.75);
-      const trades = chartTrades.value;
-      const maxValue = niceMax(Math.max(...trades.map((trade) => Math.max(trade.x, trade.y))));
+      const maxValue = axisMax.value;
+      const trades = chartTrades.value.map((trade) => ({
+        ...trade,
+        mfe: trade.x,
+        mae: trade.y,
+        x: Math.min(trade.x, maxValue),
+        y: Math.min(trade.y, maxValue),
+      }));
       const winners = trades.filter((trade) => trade.pnl > 0);
       const losers = trades.filter((trade) => trade.pnl <= 0);
 
@@ -91,6 +111,7 @@ export default {
             {
               label: 'Winners',
               data: winners,
+              clip: false,
               backgroundColor: profitColor,
               borderColor: profitColor,
               borderWidth: 1,
@@ -100,6 +121,8 @@ export default {
             {
               label: 'Losers',
               data: losers,
+              pointStyle: 'triangle',
+              clip: false,
               backgroundColor: lossColor,
               borderColor: lossColor,
               borderWidth: 1,
@@ -137,19 +160,6 @@ export default {
                 boxHeight: 8,
               },
             },
-            title: {
-              display: true,
-              align: 'start',
-              text: 'MAE / MFE Scatter Plot',
-              color: textColor,
-              font: {
-                size: 16,
-                weight: '700',
-              },
-              padding: {
-                bottom: 18,
-              },
-            },
             tooltip: {
               backgroundColor: t.surface,
               titleColor: t.title,
@@ -164,8 +174,8 @@ export default {
                 label: (context) => {
                   const trade = context.raw;
                   return [
-                    `MFE: ${formatPercent(trade.x)}`,
-                    `MAE: ${formatPercent(trade.y)}`,
+                    `MFE: ${formatPercent(trade.mfe)}`,
+                    `MAE: ${formatPercent(trade.mae)}`,
                     `PnL: ${formatCurrency(trade.pnl)}`,
                     `Strategy: ${trade.strategy}`,
                   ];
@@ -230,12 +240,19 @@ export default {
     return {
       chartCanvas,
       hasChartData,
+      pinnedCount,
     };
   },
 };
 </script>
 
 <style scoped>
+.chart-note {
+  margin: var(--spacing-sm) 0 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-tertiary);
+}
+
 .mae-mfe-chart {
   position: relative;
   width: 100%;

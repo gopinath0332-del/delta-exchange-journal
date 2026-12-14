@@ -184,6 +184,7 @@ import {
   calculateEndingAccountEquity,
   getTradeDate,
   istParts,
+  getTradeYears,
 } from '../utils/calculations';
 import { formatCurrency, formatPercentage } from '../utils/formatters';
 
@@ -208,7 +209,13 @@ export default {
     },
   },
   setup(props) {
-    const selectedYear = ref(istParts(new Date()).year);
+    // Follows the newest year with trades until the user picks one
+    const years = computed(() => getTradeYears(props.trades));
+    const pickedYear = ref(null);
+    const selectedYear = computed({
+      get: () => (years.value.includes(pickedYear.value) ? pickedYear.value : years.value[0]),
+      set: (year) => { pickedYear.value = year; },
+    });
     const activeTab = ref('daily');
 
 
@@ -282,15 +289,6 @@ export default {
     const endingAccountEquity = computed(() =>
       calculateEndingAccountEquity(closedTrades.value)
     );
-
-    const years = computed(() => {
-      const activeYears = new Set();
-      props.trades.forEach(trade => {
-        const date = getTradeDate(trade);
-        if (date) activeYears.add(istParts(date).year);
-      });
-      return Array.from(activeYears).sort((a, b) => b - a);
-    });
 
     return {
       selectedYear,

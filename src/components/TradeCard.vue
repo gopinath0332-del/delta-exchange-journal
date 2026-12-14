@@ -18,7 +18,7 @@
         <span class="detail-value">{{ trade.strategy_name || 'N/A' }}</span>
       </div>
 
-      <div class="detail-row">
+      <div class="detail-row key">
         <span class="detail-label">Entry</span>
         <span class="detail-value">
           <span :class="`side-${trade.entry_side}`">{{ trade.entry_side?.toUpperCase() }}</span>
@@ -31,7 +31,7 @@
         <span class="detail-value">{{ formatCurrency(trade.entry_execution_price, '') }}</span>
       </div>
 
-      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row">
+      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row key">
         <span class="detail-label">Exit</span>
         <span class="detail-value">
           <span :class="`side-${trade.exit_side}`">{{ trade.exit_side?.toUpperCase() }}</span>
@@ -49,17 +49,17 @@
         <span class="detail-value">{{ formatDate(trade.entry_timestamp) }}</span>
       </div>
 
-      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row">
+      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row key">
         <span class="detail-label">Exit Time</span>
         <span class="detail-value">{{ formatDate(trade.exit_timestamp) }}</span>
       </div>
 
-      <div class="detail-row">
+      <div class="detail-row key">
         <span class="detail-label">Days Held</span>
         <span class="detail-value">{{ trade.days_held != null ? trade.days_held + 'd' : daysHeld }}</span>
       </div>
 
-      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row">
+      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row key">
         <span class="detail-label">PnL %</span>
         <span class="detail-value" :class="pnlClass">
           {{ formatPercentage(calculatedPnLPercentage) }}
@@ -130,14 +130,6 @@
         <span class="detail-value loss">{{ formatCurrency(trade.stop_loss, '') }}</span>
       </div>
 
-      <!-- Discipline Score -->
-      <div v-if="disciplineScore !== null" class="detail-row mt-sm pt-sm border-top">
-        <span class="detail-label font-bold">Discipline Score</span>
-        <span class="detail-value font-bold" :class="disciplineScore >= 80 ? 'profit' : disciplineScore >= 60 ? 'neutral' : 'loss'">
-          {{ disciplineScore }} / 100
-        </span>
-      </div>
-
       <div v-if="trade.remaining_margin != null" class="detail-row">
         <span class="detail-label">Remaining Margin</span>
         <span class="detail-value">{{ formatCurrency(trade.remaining_margin) }}</span>
@@ -202,7 +194,6 @@
 import { computed } from 'vue';
 import { formatCurrency, formatDate, formatPercentage, formatDaysHeld, formatMode } from '../utils/formatters';
 import {
-  calculateDisciplineScore,
   calculateTradePnLPercentage,
   getTradeGrossPnL,
   getTradePnL,
@@ -229,8 +220,6 @@ export default {
       return pnl > 0 ? 'profit' : pnl < 0 ? 'loss' : 'neutral';
     });
 
-    const disciplineScore = computed(() => calculateDisciplineScore(props.trade));
-
     const calculatedPnLPercentage = computed(() => calculateTradePnLPercentage(props.trade));
     const grossPnL = computed(() => getTradeGrossPnL(props.trade));
     const realizedPnL = computed(() => getTradeRealizedPnL(props.trade));
@@ -248,7 +237,6 @@ export default {
 
     return {
       pnlClass,
-      disciplineScore,
       calculatedPnLPercentage,
       grossPnL,
       realizedPnL,
@@ -280,6 +268,10 @@ export default {
 
 .trade-card.compact {
   padding: var(--spacing-lg);
+}
+
+.trade-card.compact .detail-row:not(.key) {
+  display: none;
 }
 
 .trade-header {
