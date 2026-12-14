@@ -23,7 +23,7 @@
         </thead>
         <tbody>
           <tr v-if="sortedStats.length === 0">
-            <td colspan="10" class="empty-state">
+            <td colspan="11" class="empty-state">
               <div class="empty-state-content">
                 <p class="empty-text">No symbol performance data available for this period.</p>
               </div>
@@ -57,6 +57,9 @@
             </td>
             <td :class="stat.worstTrade >= 0 ? 'profit' : 'loss'">
               {{ formatCurrency(stat.worstTrade) }}
+            </td>
+            <td :class="stat.maxDrawdown > 0 ? 'loss' : 'neutral'">
+              {{ formatCurrency(-stat.maxDrawdown) }}
             </td>
           </tr>
         </tbody>
@@ -93,6 +96,7 @@ export default {
       { key: 'profitFactor', label: 'Profit Factor' },
       { key: 'bestTrade', label: 'Best Trade' },
       { key: 'worstTrade', label: 'Worst Trade' },
+      { key: 'maxDrawdown', label: 'Max DD' },
     ];
 
     const toggleSort = (key) => {

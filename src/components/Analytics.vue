@@ -67,15 +67,59 @@
           />
           <StatsCard
             label="Max Drawdown"
-            :value="formatCurrency(-Math.abs(maxDrawdown), '$', 2)"
+            :value="formatCurrency(-drawdown.maxDrawdown, '$', 2)"
             valueClass="loss"
-            subtitle="Largest drop from a peak"
+            :subtitle="maxDrawdownPeriod"
           />
         </div>
 
         <div class="glass-card p-lg mb-lg">
           <h3 class="mb-md">Cumulative PnL</h3>
           <PnLChart :trades="yearTrades" :showMonthFilter="false" />
+        </div>
+
+        <div class="glass-card p-lg mb-lg">
+          <div class="flex-between mb-md">
+            <h3>Drawdown</h3>
+            <span class="text-xs text-muted">Fall from this year's highest point; % follows trade returns, so deposits don't count</span>
+          </div>
+          <div class="grid grid-cols-4 gap-sm mb-lg">
+            <StatsCard
+              label="Max Drawdown %"
+              :value="formatDrawdownPct(drawdown.maxDrawdownPct)"
+              valueClass="loss"
+              :subtitle="maxPctPeriod"
+            />
+            <StatsCard
+              label="Current Drawdown"
+              :value="formatCurrency(-drawdown.currentDrawdown, '$', 2)"
+              :valueClass="drawdown.currentDrawdown > 0 ? 'loss' : 'profit'"
+              :subtitle="currentDrawdownNote"
+            />
+            <StatsCard
+              label="Longest Drawdown"
+              :value="`${drawdown.longestDays} days`"
+              subtitle="Longest wait for a new high"
+            />
+            <StatsCard
+              label="Recovery Factor"
+              :value="formatRatio(drawdown.recoveryFactor)"
+              subtitle="Net PnL / Max Drawdown"
+            />
+          </div>
+          <div v-if="drawdown.maxDrawdownPct !== null" class="segmented mb-sm" role="group" aria-label="Drawdown chart unit">
+            <button
+              v-for="unit in ['$', '%']"
+              :key="unit"
+              type="button"
+              :class="{ active: (unit === '%') === showPercent }"
+              :aria-pressed="(unit === '%') === showPercent"
+              @click="showPercent = unit === '%'"
+            >
+              {{ unit }}
+            </button>
+          </div>
+          <DrawdownChart :series="drawdown.series" :percent="showPercent && drawdown.maxDrawdownPct !== null" />
         </div>
 
         <div class="glass-card p-lg mb-lg">
@@ -210,10 +254,11 @@ const SymbolEquityCurve = defineAsyncComponent(() => import('./SymbolEquityCurve
 const MonthlyReturnsHeatmap = defineAsyncComponent(() => import('./MonthlyReturnsHeatmap.vue'));
 const TimeAnalysis = defineAsyncComponent(() => import('./TimeAnalysis.vue'));
 const FeesChart = defineAsyncComponent(() => import('./FeesChart.vue'));
+const DrawdownChart = defineAsyncComponent(() => import('./DrawdownChart.vue'));
 import {
   getBestTrade,
   getWorstTrade,
-  calculateMaxDrawdown,
+  calculateDrawdown,
   calculateWinRate,
   calculateRiskRewardRatio,
   calculateProfitFactor,
@@ -228,7 +273,7 @@ import {
   calculateSideStats,
 } from '../utils/calculations';
 
-import { formatCurrency, formatPercentage, formatRatio } from '../utils/formatters';
+import { formatCurrency, formatPercentage, formatRatio, formatShortDate, formatDrawdownPct } from '../utils/formatters';
 
 export default {
   name: 'Analytics',
@@ -244,6 +289,7 @@ export default {
     MonthlyReturnsHeatmap,
     TimeAnalysis,
     FeesChart,
+    DrawdownChart,
   },
   props: {
     trades: {
@@ -285,7 +331,29 @@ export default {
     const worstTrade = computed(() => getWorstTrade(closedTrades.value));
 
     // Risk metrics
-    const maxDrawdown = computed(() => calculateMaxDrawdown(closedTrades.value));
+    const drawdown = computed(() => calculateDrawdown(closedTrades.value));
+    const maxDrawdownPeriod = computed(() => {
+      const { peakDate, troughDate, recoveryDate } = drawdown.value;
+      if (!peakDate) return 'No drawdown yet';
+      const pct = drawdown.value.maxDrawdownAmountPct;
+      const share = pct === null ? '' : `${formatDrawdownPct(pct)} · `;
+      const recovery = recoveryDate ? `recovered ${day(recoveryDate)}` : 'not recovered';
+      return `${share}${day(peakDate)} to ${day(troughDate)}, ${recovery}`;
+    });
+    const day = (date) => formatShortDate(date).slice(0, 6);
+    const maxPctPeriod = computed(() => {
+      const { maxDrawdownPct, maxPctPeakDate, maxPctTroughDate } = drawdown.value;
+      if (maxDrawdownPct === null) return 'No account balance recorded';
+      return maxPctPeakDate ? `${day(maxPctPeakDate)} to ${day(maxPctTroughDate)}` : 'No drawdown yet';
+    });
+    const currentDrawdownNote = computed(() => {
+      const { currentDrawdown, currentDrawdownPct } = drawdown.value;
+      if (currentDrawdown === 0) return 'At a new high';
+      return currentDrawdownPct === null
+        ? 'Below the last peak'
+        : `${formatDrawdownPct(currentDrawdownPct)} below the last peak`;
+    });
+    const showPercent = ref(false);
     const expectancy = computed(() => calculateExpectancy(closedTrades.value));
     const sideStats = computed(() => calculateSideStats(closedTrades.value));
 
@@ -308,7 +376,12 @@ export default {
       closedTrades,
       bestTrade,
       worstTrade,
-      maxDrawdown,
+      drawdown,
+      maxDrawdownPeriod,
+      maxPctPeriod,
+      currentDrawdownNote,
+      showPercent,
+      formatDrawdownPct,
       expectancy,
       sideStats,
       winRate,

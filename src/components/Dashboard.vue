@@ -101,6 +101,18 @@
               :value="formatCurrency(endingAccountEquity)"
               :valueClass="endingAccountEquity >= 0 ? 'profit' : 'loss'"
             />
+            <StatsCard
+              label="Max Drawdown"
+              :value="formatCurrency(-drawdown.maxDrawdown)"
+              valueClass="loss"
+              :subtitle="drawdown.maxDrawdownPct === null ? '' : `Worst in %: ${formatDrawdownPct(drawdown.maxDrawdownPct)}`"
+            />
+            <StatsCard
+              label="Current Drawdown"
+              :value="formatCurrency(-drawdown.currentDrawdown)"
+              :valueClass="drawdown.currentDrawdown > 0 ? 'loss' : 'profit'"
+              :subtitle="drawdown.currentDrawdownPct === null ? '' : `${formatDrawdownPct(drawdown.currentDrawdownPct)} of balance`"
+            />
           </div>
         </div>
       </div>
@@ -185,8 +197,9 @@ import {
   getTradeDate,
   istParts,
   getTradeYears,
+  calculateDrawdown,
 } from '../utils/calculations';
-import { formatCurrency, formatPercentage } from '../utils/formatters';
+import { formatCurrency, formatPercentage, formatDrawdownPct } from '../utils/formatters';
 
 export default {
   name: 'Dashboard',
@@ -286,6 +299,7 @@ export default {
     const totalFees = computed(() => calculateTotalFees(closedTrades.value));
     const totalFunding = computed(() => calculateTotalFunding(closedTrades.value));
     const sharpeRatio = computed(() => calculateSharpeRatio(closedTrades.value));
+    const drawdown = computed(() => calculateDrawdown(closedTrades.value));
     const endingAccountEquity = computed(() =>
       calculateEndingAccountEquity(closedTrades.value)
     );
@@ -316,6 +330,8 @@ export default {
       totalFunding,
       sharpeRatio,
       endingAccountEquity,
+      drawdown,
+      formatDrawdownPct,
       formatCurrency,
       formatPercentage,
     };

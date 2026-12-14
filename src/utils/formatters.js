@@ -92,6 +92,16 @@ export function formatPercentage(value, decimals = 2) {
 }
 
 /**
+ * A drawdown percentage, shown as a fall. Null means no account balance is recorded.
+ * @param {number|null} value - Size of the fall, 0 or more
+ * @returns {string} e.g. "-29.0%", "0.0%" or "—"
+ */
+export function formatDrawdownPct(value) {
+  if (value === null || value === undefined) return '—';
+  return `${Number(value.toFixed(1)) === 0 ? '' : '-'}${value.toFixed(1)}%`;
+}
+
+/**
  * Format date/timestamp for display
  * @param {any} timestamp - Firestore timestamp or Date object
  * @param {string} format - Date format (default: 'LLL dd, yyyy HH:mm')

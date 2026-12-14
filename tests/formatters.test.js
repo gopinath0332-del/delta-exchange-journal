@@ -6,6 +6,7 @@ import {
   formatCurrency,
   formatPnL,
   formatSignedCurrency,
+  formatDrawdownPct,
 } from '../src/utils/formatters.js';
 
 test('formatCurrency uses Indian digit grouping with the dollar symbol', () => {
@@ -44,4 +45,10 @@ test('formatAxisCurrency groups the Indian way with at most two decimals', () =>
   assert.equal(formatAxisCurrency(0.123456), '$0.12');
   assert.equal(formatAxisCurrency(-0.001), '$0');
   assert.equal(formatAxisCurrency('n/a'), '');
+});
+
+test('formatDrawdownPct shows a fall, and a dash when the balance is unknown', () => {
+  assert.equal(formatDrawdownPct(29.04), '-29.0%');
+  assert.equal(formatDrawdownPct(0.01), '0.0%');
+  assert.equal(formatDrawdownPct(null), '—');
 });

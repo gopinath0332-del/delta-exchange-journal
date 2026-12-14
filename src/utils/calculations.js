@@ -364,7 +364,8 @@ export function calculatePnLBySymbol(trades) {
           bestTrade: -Infinity,
           worstTrade: Infinity,
           fees: 0,
-          funding: 0
+          funding: 0,
+          trades: []
         };
       }
       
@@ -383,6 +384,7 @@ export function calculatePnLBySymbol(trades) {
       if (pnl < symbolMap[symbol].worstTrade) symbolMap[symbol].worstTrade = pnl;
       symbolMap[symbol].fees += (trade.trading_fees || 0);
       symbolMap[symbol].funding += (trade.funding_charges || 0);
+      symbolMap[symbol].trades.push(trade);
     }
   });
 
@@ -396,7 +398,8 @@ export function calculatePnLBySymbol(trades) {
     bestTrade: data.bestTrade,
     worstTrade: data.worstTrade,
     fees: data.fees,
-    funding: data.funding
+    funding: data.funding,
+    maxDrawdown: calculateMaxDrawdown(data.trades)
   }));
 }
 
@@ -664,36 +667,90 @@ export function calculateTimeBasedPerformance(trades) {
 }
 
 /**
+ * Drawdown of cumulative net PnL: how far it sits below its highest point so far.
+ * The first peak is zero, dated at the first closed trade. Amounts are positive;
+ * series values are zero or negative, ready to plot.
+ * longestDays runs from a peak until it is regained, or to the last trade if it never is.
+ * Percentages compound each trade's return on the balance before it (remaining_margin,
+ * recorded after the close), so deposits are not gains and one stretch of bad balances
+ * cannot rescale a whole fall. They are null when no trade has a balance. The largest
+ * percentage can come from a different fall than the largest amount.
+ * @param {Array} trades
+ */
+export function calculateDrawdown(trades) {
+  const points = calculateCumulativePnL(trades);
+  let peak = 0;
+  let peakDate = points[0]?.date ?? null;
+  let underwater = false;
+  let longestDays = 0;
+  let worst = { amount: 0, pct: null, peakDate: null, troughDate: null, recoveryDate: null };
+  let worstPct = { pct: null, peakDate: null, troughDate: null };
+  let index = 1; // growth of one unit of capital
+  let indexPeak = 1;
+  let indexPeakDate = peakDate;
+  // balance minus PnL so far only moves on deposits and withdrawals, so smoothing that
+  // (the trade and two either side) drops a bad record without blurring real PnL moves
+  const bases = points.map(({ trade, cumulativePnL }) => {
+    const balance = Number(trade.remaining_margin);
+    return balance > 0 ? balance - cumulativePnL : null;
+  });
+  const balanceAt = (i) => {
+    const nearby = bases.slice(Math.max(i - 2, 0), i + 3).filter((v) => v !== null);
+    return nearby.length ? percentile(nearby, 50) + points[i].cumulativePnL : null;
+  };
+
+  const series = points.map(({ date, cumulativePnL }, i) => {
+    const amount = peak - cumulativePnL;
+    // whole IST calendar days, so it agrees with the dates shown
+    if (underwater) longestDays = Math.max(longestDays, (Date.parse(istParts(date).key) - Date.parse(istParts(peakDate).key)) / 86400000);
+    underwater = amount > 1e-9; // tolerate float error when the peak is exactly regained
+    if (!underwater) {
+      if (worst.peakDate === peakDate && !worst.recoveryDate) worst.recoveryDate = date;
+      peak = Math.max(peak, cumulativePnL);
+      peakDate = date;
+    }
+    const pnl = cumulativePnL - (points[i - 1]?.cumulativePnL ?? 0);
+    const balanceBefore = balanceAt(i) === null ? 0 : balanceAt(i) - pnl;
+    if (balanceBefore > 0) index *= 1 + pnl / balanceBefore;
+    if (index >= indexPeak - 1e-9) {
+      indexPeak = Math.max(indexPeak, index);
+      indexPeakDate = date;
+    }
+    const pct = balanceAt(i) === null ? null : Math.max(0, (1 - index / indexPeak) * 100);
+    if (underwater && amount > worst.amount) {
+      worst = { amount, pct, peakDate, troughDate: date, recoveryDate: null };
+    }
+    if (pct > (worstPct.pct ?? 0)) {
+      worstPct = { pct, peakDate: indexPeakDate, troughDate: date };
+    }
+    return { date, drawdown: underwater ? -amount : 0, drawdownPct: pct && -pct };
+  });
+  const hasPct = series.some((point) => point.drawdownPct !== null);
+
+  return {
+    series,
+    maxDrawdown: worst.amount,
+    peakDate: worst.peakDate,
+    troughDate: worst.troughDate,
+    recoveryDate: worst.recoveryDate,
+    currentDrawdown: underwater ? -series[series.length - 1].drawdown : 0,
+    maxDrawdownAmountPct: worst.pct,
+    maxDrawdownPct: hasPct ? (worstPct.pct ?? 0) : null,
+    maxPctPeakDate: worstPct.peakDate,
+    maxPctTroughDate: worstPct.troughDate,
+    currentDrawdownPct: hasPct ? Math.abs(series[series.length - 1].drawdownPct ?? 0) : null,
+    longestDays,
+    recoveryFactor: worst.amount > 0 ? calculateTotalPnL(trades) / worst.amount : null,
+  };
+}
+
+/**
  * Calculate Maximum Drawdown (absolute currency value)
  * @param {Array} trades - Array of trade objects
  * @returns {number} Maximum drawdown amount (positive number representing the drop)
  */
 export function calculateMaxDrawdown(trades) {
-  const closedTrades = trades.filter((t) => (t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED'));
-
-  if (closedTrades.length === 0) return 0;
-
-  // Sort by exit time
-  const sortedTrades = [...closedTrades].sort((a, b) => getTradeDate(a) - getTradeDate(b));
-
-  let currentPnL = 0;
-  let peak = 0;
-  let maxDrawdown = 0;
-
-  sortedTrades.forEach(trade => {
-    currentPnL += getTradePnL(trade);
-
-    if (currentPnL > peak) {
-      peak = currentPnL;
-    }
-
-    const drawdown = peak - currentPnL;
-    if (drawdown > maxDrawdown) {
-      maxDrawdown = drawdown;
-    }
-  });
-
-  return maxDrawdown;
+  return calculateDrawdown(trades).maxDrawdown;
 }
 
 /**

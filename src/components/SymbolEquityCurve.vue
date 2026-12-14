@@ -68,7 +68,7 @@
 import { chartTheme, alpha } from '../utils/chartTheme';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Chart, registerables } from 'chart.js';
-import { getTradeDate, getTradePnL, IST_ZONE } from '../utils/calculations';
+import { calculateMaxDrawdown, getTradeDate, getTradePnL, IST_ZONE } from '../utils/calculations';
 import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
@@ -142,16 +142,7 @@ export default {
       const avgWin = wins.length > 0 ? grossProfit / wins.length : 0;
       const avgLoss = losses.length > 0 ? losses.reduce((s, t) => s + t.pnl, 0) / losses.length : 0;
 
-      // Max drawdown
-      let peak = 0;
-      let cumulative = 0;
-      let maxDrawdown = 0;
-      trades.forEach((t) => {
-        cumulative += t.pnl;
-        if (cumulative > peak) peak = cumulative;
-        const dd = peak - cumulative;
-        if (dd > maxDrawdown) maxDrawdown = dd;
-      });
+      const maxDrawdown = calculateMaxDrawdown(trades.map((t) => t.trade));
 
       const bestTrade = Math.max(...pnls);
       const worstTrade = Math.min(...pnls);
