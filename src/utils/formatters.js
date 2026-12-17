@@ -1,8 +1,36 @@
 // Formatting utilities for displaying data in a user-friendly way
 import { DateTime } from 'luxon';
+import { ref } from 'vue';
 import { IST_ZONE } from './calculations.js';
 
 const NUMBER_LOCALE = 'en-IN';
+const storage = globalThis.localStorage;
+
+// Display-only: stored values stay in USD. Templates that format money read these refs, so they re-render on toggle.
+export const displayCurrency = ref(storage?.getItem('journal.displayCurrency') === 'INR' ? 'INR' : 'USD');
+// shortcut: one user-set rate for all trades, not the rate on each trade's date; use historical rates if that matters
+export const usdInrRate = ref(Number(storage?.getItem('journal.usdInrRate')) || 85);
+
+export function setDisplayCurrency(code) {
+  displayCurrency.value = code === 'INR' ? 'INR' : 'USD';
+  storage?.setItem('journal.displayCurrency', displayCurrency.value);
+}
+
+export function setUsdInrRate(rate) {
+  const number = Number(rate);
+  if (!Number.isFinite(number) || number <= 0) return;
+  usdInrRate.value = number;
+  storage?.setItem('journal.usdInrRate', String(number));
+}
+
+/** Symbol of the active display currency: '$' or '₹'. */
+export const currencySymbol = () => (displayCurrency.value === 'INR' ? '₹' : '$');
+
+// Only '$' amounts convert; callers pass '' for asset prices, which stay as quoted.
+function toDisplay(value, currency, decimals) {
+  if (currency !== '$' || displayCurrency.value !== 'INR') return { value, currency, decimals };
+  return { value: value * usdInrRate.value, currency: '₹', decimals: Math.min(decimals, 2) };
+}
 
 /**
  * Group digits the Indian way (12,34,567.89) with a fixed number of decimals.
@@ -26,6 +54,7 @@ export function groupIndian(value, decimals = 2) {
  * @returns {string} Formatted currency string
  */
 export function formatCurrency(value, currency = '$', decimals = 4) {
+  ({ value, currency, decimals } = toDisplay(value, currency, decimals));
   if (typeof value !== 'number' || isNaN(value)) return `${currency}${(0).toFixed(decimals)}`;
 
   const isNegative = value < 0 && Number(Math.abs(value).toFixed(decimals)) !== 0;
@@ -40,7 +69,8 @@ export function formatCurrency(value, currency = '$', decimals = 4) {
  * @returns {string} Signed currency string
  */
 export function formatSignedCurrency(value, decimals = 2, currency = '$') {
-  const number = typeof value === 'number' && !isNaN(value) ? value : 0;
+  let number = typeof value === 'number' && !isNaN(value) ? value : 0;
+  ({ value: number, currency, decimals } = toDisplay(number, currency, decimals));
   const sign = number < 0 && Number(Math.abs(number).toFixed(decimals)) !== 0 ? '-' : '+';
   return `${sign}${currency}${groupIndian(Math.abs(number), decimals)}`;
 }
@@ -52,8 +82,9 @@ export function formatSignedCurrency(value, decimals = 2, currency = '$') {
  * @returns {string} e.g. "-$1,00,000" or "$12.5"
  */
 export function formatAxisCurrency(value, currency = '$') {
-  const number = Number(value);
+  let number = Number(value);
   if (!Number.isFinite(number)) return '';
+  ({ value: number, currency } = toDisplay(number, currency, 2));
   const body = Math.abs(number).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 2 });
   return `${number < 0 && body !== '0' ? '-' : ''}${currency}${body}`;
 }

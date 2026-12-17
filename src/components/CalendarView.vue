@@ -128,7 +128,7 @@
         <article class="insight-card">
           <div class="card-label">NET P&amp;L <span class="info" title="Net realized PnL after fees">ⓘ</span></div>
           <strong :class="insights.netPnL >= 0 ? 'profit' : 'loss'">{{ formatSignedCurrency(insights.netPnL) }}</strong>
-          <p>{{ insights.tradingDays }} trading days · USD</p>
+          <p>{{ insights.tradingDays }} trading days · {{ displayCurrency }}</p>
         </article>
         <article class="insight-card">
           <div class="card-label">AVERAGE DAILY P&amp;L <span class="info" title="Net PnL divided by trading days">ⓘ</span></div>
@@ -185,7 +185,7 @@
 import { computed, ref } from 'vue';
 import { DateTime } from 'luxon';
 import { getTradePnL, getTradeDate, IST_ZONE } from '../utils/calculations';
-import { formatSignedCurrency } from '../utils/formatters';
+import { formatSignedCurrency, displayCurrency } from '../utils/formatters';
 import TradeList from './TradeList.vue';
 
 export default {
@@ -385,6 +385,7 @@ export default {
       getWeekPnL,
       getWeekTradeCount,
       formatSignedCurrency,
+      displayCurrency,
       formatFullDate,
     };
   },
@@ -613,7 +614,7 @@ export default {
 .calendar-head,
 .calendar-row {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr)) 72px;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) 112px;
 }
 
 .calendar-head {
@@ -704,6 +705,7 @@ export default {
 .week-result strong {
   font-size: 13px;
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .day-result span,
@@ -919,7 +921,7 @@ export default {
 
   .calendar-head,
   .calendar-row {
-    grid-template-columns: repeat(7, minmax(72px, 1fr)) 68px;
+    grid-template-columns: repeat(7, minmax(72px, 1fr)) 112px;
   }
 
   .month-calendar {

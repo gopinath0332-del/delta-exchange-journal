@@ -50,6 +50,30 @@
               </button>
             </div>
 
+            <div class="segmented" role="group" aria-label="Display currency">
+              <button
+                v-for="code in ['USD', 'INR']"
+                :key="code"
+                :class="{ active: displayCurrency === code }"
+                :aria-pressed="displayCurrency === code"
+                :title="code === 'INR' ? `Show amounts in rupees at ₹${usdInrRate} per $1` : 'Show amounts in US dollars'"
+                @click="setDisplayCurrency(code)"
+              >
+                {{ code === 'INR' ? '₹' : '$' }}
+              </button>
+            </div>
+            <input
+              v-if="displayCurrency === 'INR'"
+              class="rate-input"
+              type="number"
+              min="1"
+              step="0.01"
+              :value="usdInrRate"
+              aria-label="Rupees per US dollar"
+              title="Rupees per US dollar"
+              @change="setUsdInrRate($event.target.value); $event.target.value = usdInrRate"
+            />
+
             <button
               @click="toggleTheme"
               class="icon-btn"
@@ -79,12 +103,12 @@
           <div class="spinner"></div>
         </div>
         <div class="container">
-          <!-- keyed on theme: charts bake token colours into the canvas, so rebuild them on toggle -->
+          <!-- keyed on theme and currency: charts bake colours and tick labels into the canvas, so rebuild them on toggle -->
           <RouterView v-slot="{ Component }">
             <KeepAlive :max="4">
               <component
                 :is="Component"
-                :key="$route.path + (isLightMode ? '-light' : '-dark')"
+                :key="`${$route.path}-${isLightMode ? 'light' : 'dark'}-${displayCurrency}-${usdInrRate}`"
                 :trades="journal.trades"
                 :profileMode="journal.profileMode"
               />
@@ -103,6 +127,7 @@ import { useRoute } from 'vue-router';
 import { isNavigating } from './router';
 import { useJournalStore } from './stores/journal';
 import { TRADE_COLLECTION, OPTIONS_COLLECTION } from './firebase/constants';
+import { displayCurrency, usdInrRate, setDisplayCurrency, setUsdInrRate } from './utils/formatters';
 
 export default {
   name: 'App',
@@ -155,6 +180,10 @@ export default {
       toggleTheme,
       TRADE_COLLECTION,
       OPTIONS_COLLECTION,
+      displayCurrency,
+      usdInrRate,
+      setDisplayCurrency,
+      setUsdInrRate,
     };
   },
 };
@@ -240,6 +269,16 @@ export default {
   align-items: center;
   gap: var(--spacing-sm);
   margin-left: auto;
+}
+
+.rate-input {
+  width: 64px;
+  padding: 4px 6px;
+  font-size: var(--font-size-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-secondary);
+  color: var(--color-text-primary);
 }
 
 .profile-btn .dot {

@@ -109,7 +109,7 @@
           </div>
           <div v-if="drawdown.maxDrawdownPct !== null" class="segmented mb-sm" role="group" aria-label="Drawdown chart unit">
             <button
-              v-for="unit in ['$', '%']"
+              v-for="unit in [currencySymbol(), '%']"
               :key="unit"
               type="button"
               :class="{ active: (unit === '%') === showPercent }"
@@ -273,7 +273,7 @@ import {
   calculateSideStats,
 } from '../utils/calculations';
 
-import { formatCurrency, formatPercentage, formatRatio, formatShortDate, formatDrawdownPct } from '../utils/formatters';
+import { currencySymbol, formatCurrency, formatPercentage, formatRatio, formatShortDate, formatDrawdownPct } from '../utils/formatters';
 
 export default {
   name: 'Analytics',
@@ -392,6 +392,7 @@ export default {
       avgFeePerTrade,
       feeToPnLRatio,
       formatCurrency,
+      currencySymbol,
       formatPercentage,
       formatRatio,
     };

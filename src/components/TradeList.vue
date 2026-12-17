@@ -146,7 +146,7 @@
             </td>
             <td @click="selectTrade(trade)">{{ trade.days_held != null ? trade.days_held + 'd' : '-' }}</td>
             <td @click="selectTrade(trade)">
-              {{ formatCurrency(journal.activeCollection === TRADE_COLLECTION ? trade.margin_used : trade.total_premium_collected, '') }}
+              {{ formatCurrency(journal.activeCollection === TRADE_COLLECTION ? trade.margin_used : trade.total_premium_collected) }}
             </td>
             <td @click="selectTrade(trade)">{{ trade.leverage != null ? trade.leverage + 'x' : '-' }}</td>
             <td @click="selectTrade(trade)">{{ trade.strategy_name || 'N/A' }}</td>
