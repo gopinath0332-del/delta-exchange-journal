@@ -31,7 +31,7 @@ import {
   istParts,
   IST_ZONE,
 } from '../utils/calculations';
-import { formatCurrency, formatAxisCurrency } from '../utils/formatters';
+import { formatCurrency, formatAxisCurrency, formatSignedCurrency } from '../utils/formatters';
 
 Chart.register(...registerables);
 Chart.defaults.locale = 'en-IN';
@@ -128,6 +128,8 @@ export default {
         d.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: IST_ZONE })
       );
       const data = cumulativeData.map((d) => d.cumulativePnL);
+      // each point is one trade, so its PnL is the step from the previous point
+      const tradePnL = (i) => data[i] - (i > 0 ? data[i - 1] : 0);
 
       const ctx = chartCanvas.value.getContext('2d');
 
@@ -175,11 +177,13 @@ export default {
               padding: 12,
               displayColors: false,
               callbacks: {
-                label: (context) => {
-                  const value = context.parsed.y;
-                  return `PnL: ${formatCurrency(value)}`;
-                },
+                label: ({ parsed }) => `Cumulative: ${formatCurrency(parsed.y)}`,
+                // in the footer because Chart.js gives all lines of one label the same colour
+                footer: ([item]) => `Trade: ${formatSignedCurrency(tradePnL(item.dataIndex), 4)}`,
               },
+              footerColor: ({ tooltipItems }) =>
+                tradePnL(tooltipItems?.[0]?.dataIndex ?? 0) < 0 ? t.loss : t.profit,
+              footerMarginTop: 4,
             },
           },
           scales: {
