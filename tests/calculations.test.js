@@ -273,3 +273,16 @@ test('drawdown percent is null without any recorded balance', () => {
   assert.deepEqual(dd.series.map((p) => p.drawdownPct), [null, null]);
 });
 
+
+test('symbol and month fees are a cost whatever their stored sign', () => {
+  const trade = (pnl, trading_fees) => ({
+    symbol: 'BTCUSD', status: 'CLOSED', pnl, trading_fees, funding_charges: 0,
+    exit_timestamp: '2026-05-10T10:00:00Z',
+  });
+  const trades = [trade(11, 1), trade(21, -1), trade(-9, 1)];
+  const [btc] = calculatePnLBySymbol(trades);
+  assert.equal(btc.fees, 3);
+  assert.equal(btc.avgWin, 15);
+  assert.equal(btc.avgLoss, -10);
+  assert.equal(calculateMonthlyBreakdown(trades).reduce((sum, m) => sum + m.fees, 0), 3);
+});

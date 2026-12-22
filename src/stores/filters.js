@@ -22,15 +22,13 @@ export const useTradeFiltersStore = defineStore('tradeFilters', {
       this.sortColumn = typeof query.sort === 'string' ? query.sort : 'entry_timestamp';
       this.sortDirection = query.order === 'asc' ? 'asc' : 'desc';
     },
+    // Leaves the status tab and the sort order alone
     clear() {
       this.search = '';
-      this.status = '';
       this.symbol = '';
       this.strategy = '';
       this.startDate = '';
       this.endDate = '';
-      this.sortColumn = 'entry_timestamp';
-      this.sortDirection = 'desc';
     },
   },
 });

@@ -1,203 +1,130 @@
 <template>
-  <div class="calendar-page">
-    <div class="calendar-toolbar">
-      <div class="toolbar-left">
-        <div class="account-select-wrap">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <rect x="3" y="6" width="18" height="13" rx="2"></rect>
-            <path d="M8 6V4m8 2V4M3 11h18"></path>
-          </svg>
-          <select v-model="selectedAccount" class="account-select" aria-label="Account">
-            <option value="ALL">All accounts</option>
-            <option value="LIVE">Live account</option>
-            <option value="PAPER">Paper account</option>
-          </select>
-          <svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m8 10 4 4 4-4"></path>
-          </svg>
-        </div>
+  <div class="page">
+    <header class="page-header">
+      <div>
+        <h1>Calendar</h1>
+        <p>Closed trades by day, IST</p>
       </div>
 
-      <div class="toolbar-right">
-        <div class="range-tabs" aria-label="Date range">
-          <button
-            v-for="range in ranges"
-            :key="range"
-            :class="{ active: selectedRange === range }"
-            @click="selectedRange = range"
-          >
+      <div class="page-actions">
+        <div class="segmented" role="group" aria-label="Range">
+          <button v-for="range in ranges" :key="range" type="button" :aria-pressed="selectedRange === range" @click="selectedRange = range">
             {{ range }}
           </button>
         </div>
 
-        <div class="filter-wrap">
-          <button class="filter-button" :class="{ active: filterOpen || activeFilterCount }" @click="filterOpen = !filterOpen">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 7h10M18 7h2M4 17h4m4 0h8M14 5v4M8 15v4"></path>
-            </svg>
-            Filters
+        <div class="filter-wrap" @keydown.esc="filterOpen = false">
+          <button type="button" class="btn" :aria-expanded="filterOpen" @click="filterOpen = !filterOpen">
+            <AppIcon name="filter" class="icon-sm" />Filters<span v-if="activeFilterCount">({{ activeFilterCount }})</span>
           </button>
-
           <div v-if="filterOpen" class="filter-popover">
-            <label>
+            <label class="field">
               Trade status
-              <select v-model="statusFilter">
+              <select v-model="statusFilter" class="select">
                 <option value="ALL">All statuses</option>
                 <option value="CLOSED">Closed</option>
                 <option value="OPEN">Open</option>
               </select>
             </label>
-            <label>
-              Day outcome
-              <select v-model="outcomeFilter">
-                <option value="ALL">All days</option>
-                <option value="WIN">Profitable days</option>
-                <option value="LOSS">Losing days</option>
+            <label class="field">
+              Trade result
+              <select v-model="outcomeFilter" class="select">
+                <option value="ALL">All trades</option>
+                <option value="WIN">Winning trades</option>
+                <option value="LOSS">Losing trades</option>
               </select>
             </label>
-            <button class="clear-filter" @click="clearFilters">Clear filters</button>
+            <button type="button" class="btn" :disabled="!activeFilterCount" @click="clearFilters">Clear filters</button>
           </div>
         </div>
 
         <div class="month-nav">
-          <button @click="prevMonth" aria-label="Previous month">&lt;</button>
-          <span>{{ currentMonthName }} {{ currentYear }}</span>
-          <button @click="nextMonth" aria-label="Next month">&gt;</button>
+          <button type="button" class="btn btn-icon" aria-label="Previous month" @click="prevMonth"><AppIcon name="prev" class="icon-sm" /></button>
+          <strong aria-live="polite">{{ currentDate.toFormat('LLLL yyyy') }}</strong>
+          <button type="button" class="btn btn-icon" aria-label="Next month" @click="nextMonth"><AppIcon name="next" class="icon-sm" /></button>
         </div>
       </div>
-    </div>
+    </header>
 
-    <section class="month-calendar" aria-label="Trading calendar">
-      <div class="calendar-head">
-        <div v-for="day in weekDays" :key="day">{{ day }}</div>
-        <div>Week</div>
+    <section class="panel summary" aria-label="Month summary">
+      <div>
+        <p class="small">{{ currentDate.toFormat('LLLL') }}, after fees and funding</p>
+        <p class="net" :class="pnlClass(summary.net)">{{ formatSignedCurrency(summary.net) }}</p>
       </div>
-
-      <div class="calendar-rows">
-        <div v-for="(week, weekIndex) in calendarWeeks" :key="weekIndex" class="calendar-row">
-          <button
-            v-for="day in week"
-            :key="day.date.toISODate()"
-            :class="[
-              'calendar-day',
-              {
-                'other-month': !day.isCurrentMonth,
-                'is-today': day.isToday,
-                'profit-day': day.tradeCount > 0 && day.pnl > 0,
-                'loss-day': day.tradeCount > 0 && day.pnl < 0,
-                'selected-day': selectedDay?.date.toISODate() === day.date.toISODate()
-              }
-            ]"
-            @click="selectDay(day)"
-          >
-            <span class="day-number">{{ day.date.day }}</span>
-            <div v-if="day.tradeCount > 0" class="day-result">
-              <strong :class="day.pnl >= 0 ? 'profit' : 'loss'">{{ formatSignedCurrency(day.pnl) }}</strong>
-              <span>{{ day.tradeCount }} trade{{ day.tradeCount === 1 ? '' : 's' }}</span>
-            </div>
-          </button>
-
-          <div class="week-result">
-            <strong :class="getWeekPnL(week) >= 0 ? 'profit' : 'loss'">
-              {{ formatSignedCurrency(getWeekPnL(week)) }}
-            </strong>
-            <span>{{ getWeekTradeCount(week) }} trade{{ getWeekTradeCount(week) === 1 ? '' : 's' }}</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="calendar-footer">
-        <span>{{ monthTradingDays }} trading days · {{ monthWinningDays }} green</span>
-        <span>Month: <strong :class="monthlyPnL >= 0 ? 'profit' : 'loss'">{{ formatSignedCurrency(monthlyPnL) }}</strong></span>
+      <div class="stat-row">
+        <StatsCard v-for="item in summary.stats" :key="item.label" compact v-bind="item" />
       </div>
     </section>
 
-    <section class="insights-section">
-      <div class="insights-heading">
-        <div>
-          <h2>Performance insights</h2>
-          <p>Visible month × active filters · Closed trades, after fees · IST</p>
-        </div>
-        <button class="matching-link" @click="scrollToMatchingTrades">
-          View matching trades
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7m-8 0h8v8"></path></svg>
+    <section class="grid" aria-label="Trading calendar">
+      <span v-for="day in weekDays" :key="day" class="small weekday">{{ day }}</span>
+      <span class="small weekday week">Week</span>
+
+      <template v-for="(week, index) in calendarWeeks" :key="index">
+        <button
+          v-for="day in week"
+          :key="day.date.toISODate()"
+          type="button"
+          class="day"
+          :class="{
+            outside: !day.isCurrentMonth,
+            today: day.isToday,
+            green: day.isCurrentMonth && day.pnl > 0,
+            red: day.isCurrentMonth && day.pnl < 0,
+          }"
+          :disabled="!day.isCurrentMonth || !day.tradeCount"
+          :aria-label="dayLabel(day)"
+          :aria-pressed="selectedDay?.date.toISODate() === day.date.toISODate()"
+          @click="selectDay(day)"
+        >
+          <span class="number">{{ day.date.day }}</span>
+          <template v-if="day.isCurrentMonth && day.tradeCount">
+            <template v-if="day.closedCount">
+              <strong class="amount full" :class="pnlClass(day.pnl)">{{ formatSignedCurrency(day.pnl) }}</strong>
+              <strong class="amount short" :class="pnlClass(day.pnl)">{{ formatCompactCurrency(day.pnl) }}</strong>
+            </template>
+            <span class="count">{{ day.closedCount ? plural(day.closedCount) : `${day.tradeCount} open` }}</span>
+          </template>
         </button>
-      </div>
-
-      <div class="insights-grid primary-insights">
-        <article class="insight-card">
-          <div class="card-label">NET P&amp;L <span class="info" title="Net realized PnL after fees">ⓘ</span></div>
-          <strong :class="insights.netPnL >= 0 ? 'profit' : 'loss'">{{ formatSignedCurrency(insights.netPnL) }}</strong>
-          <p>{{ insights.tradingDays }} trading days · {{ displayCurrency }}</p>
-        </article>
-        <article class="insight-card">
-          <div class="card-label">AVERAGE DAILY P&amp;L <span class="info" title="Net PnL divided by trading days">ⓘ</span></div>
-          <strong :class="insights.averageDaily >= 0 ? 'profit' : 'loss'">{{ formatSignedCurrency(insights.averageDaily) }}</strong>
-          <p>Per day with closed trades</p>
-        </article>
-        <article class="insight-card">
-          <div class="card-label">TRADE WIN RATE <span class="info" title="Winning closed trades divided by all closed trades">ⓘ</span></div>
-          <strong>{{ insights.winRate.toFixed(1) }}%</strong>
-          <p>{{ insights.wins }} wins · {{ insights.losses }} losses · {{ insights.breakeven }} break-even</p>
-        </article>
-        <article class="insight-card">
-          <div class="card-label">TOTAL CLOSED TRADES <span class="info" title="Trades with a closed or partially closed status">ⓘ</span></div>
-          <strong>{{ insights.closedTrades }}</strong>
-          <p>Round-trip trades, not executions</p>
-        </article>
-      </div>
-
-      <div class="insights-grid secondary-insights">
-        <article class="insight-card best-worst">
-          <div class="card-label">BEST &amp; WORST DAY</div>
-          <div class="metric-row"><span>Best day</span><strong class="profit">{{ formatSignedCurrency(insights.bestDay.pnl) }} <small>{{ insights.bestDay.date }}</small></strong></div>
-          <div class="metric-row"><span>Worst day</span><strong class="loss">{{ formatSignedCurrency(insights.worstDay.pnl) }} <small>{{ insights.worstDay.date }}</small></strong></div>
-          <p>Highest and lowest daily net P&amp;L</p>
-        </article>
-        <article class="insight-card">
-          <div class="card-label">AVERAGE GREEN &amp; RED DAY <span class="info" title="Average PnL for profitable and losing days">ⓘ</span></div>
-          <div class="metric-row"><span>{{ monthWinningDays }} profitable days</span><strong class="profit">{{ formatSignedCurrency(insights.averageGreen) }}</strong></div>
-          <div class="metric-row"><span>{{ monthLosingDays }} losing days</span><strong class="loss">{{ formatSignedCurrency(insights.averageRed) }}</strong></div>
-          <p>Each average uses only its own group.</p>
-        </article>
-        <article class="insight-card">
-          <div class="card-label">DAY CONSISTENCY <span class="info" title="Share of trading days that were profitable">ⓘ</span></div>
-          <strong>{{ insights.consistency.toFixed(1) }}%</strong>
-          <p>{{ monthWinningDays }} positive · {{ monthLosingDays }} negative · {{ insights.consistencyFlat }} flat days</p>
-        </article>
-      </div>
-    </section>
-
-    <section v-if="selectedDay" id="matching-trades" class="day-details">
-      <div class="details-header">
-        <div>
-          <h3>Trades for {{ formatFullDate(selectedDay.date) }}</h3>
-          <p>{{ selectedDay.tradeCount }} trade{{ selectedDay.tradeCount === 1 ? '' : 's' }} · {{ formatSignedCurrency(selectedDay.pnl) }}</p>
+        <div class="week total">
+          <template v-if="weekTotal(week).count">
+            <strong :class="pnlClass(weekTotal(week).pnl)">{{ formatSignedCurrency(weekTotal(week).pnl) }}</strong>
+            <span class="small">{{ plural(weekTotal(week).count) }}</span>
+          </template>
+          <span v-else class="small">–</span>
         </div>
-        <button @click="selectedDay = null" aria-label="Close day details">Close</button>
-      </div>
-      <TradeList :trades="selectedDay.trades" :limit="0" />
+      </template>
     </section>
+
+    <section v-if="selectedDay" id="day-trades" class="panel">
+      <div class="panel-head">
+        <h2>{{ selectedDay.date.toFormat('cccc, LLL d') }}</h2>
+        <strong :class="pnlClass(selectedDay.pnl)">{{ formatSignedCurrency(selectedDay.pnl) }}</strong>
+      </div>
+      <TradeList :trades="selectedDay.trades" view="day" />
+    </section>
+    <p v-else class="empty-state">No trades in {{ currentDate.toFormat('LLLL yyyy') }}{{ activeFilterCount || selectedRange !== 'All' ? ' with these filters' : '' }}</p>
   </div>
 </template>
 
 <script>
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { DateTime } from 'luxon';
 import { getTradePnL, getTradeDate, IST_ZONE } from '../utils/calculations';
-import { formatSignedCurrency, displayCurrency } from '../utils/formatters';
+import { formatCompactCurrency, formatSignedCurrency, pnlClass } from '../utils/formatters';
+import AppIcon from './AppIcon.vue';
+import StatsCard from './StatsCard.vue';
 import TradeList from './TradeList.vue';
 
 export default {
   name: 'CalendarView',
-  components: { TradeList },
+  components: { AppIcon, StatsCard, TradeList },
   props: {
     trades: { type: Array, required: true },
   },
   setup(props) {
     const currentDate = ref(DateTime.now().setZone(IST_ZONE));
-    const selectedDay = ref(null);
-    const selectedAccount = ref('ALL');
+    const pickedDate = ref(null); // ISO date, so the day below stays in step with the data
     const selectedRange = ref('All');
     const statusFilter = ref('ALL');
     const outcomeFilter = ref('ALL');
@@ -205,32 +132,22 @@ export default {
     const ranges = ['7D', '30D', '90D', 'YTD', 'All'];
     const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-    const currentMonthName = computed(() => currentDate.value.monthLong);
-    const currentYear = computed(() => currentDate.value.year);
-
     const prevMonth = () => {
       currentDate.value = currentDate.value.minus({ months: 1 });
-      selectedDay.value = null;
     };
     const nextMonth = () => {
       currentDate.value = currentDate.value.plus({ months: 1 });
-      selectedDay.value = null;
     };
 
-    const accountFilteredTrades = computed(() => {
-      if (selectedAccount.value === 'ALL') return props.trades;
-      return props.trades.filter(trade => (trade.mode || 'LIVE').toUpperCase() === selectedAccount.value);
-    });
-
     const rangeFilteredTrades = computed(() => {
-      if (selectedRange.value === 'All') return accountFilteredTrades.value;
+      if (selectedRange.value === 'All') return props.trades;
       const today = DateTime.now().setZone(IST_ZONE).startOf('day');
       let start = null;
       if (selectedRange.value === 'YTD') start = today.startOf('year');
       if (selectedRange.value === '7D') start = today.minus({ days: 6 });
       if (selectedRange.value === '30D') start = today.minus({ days: 29 });
       if (selectedRange.value === '90D') start = today.minus({ days: 89 });
-      return accountFilteredTrades.value.filter(trade => {
+      return props.trades.filter(trade => {
         const date = getTradeDate(trade);
         return date && (!start || DateTime.fromJSDate(date, { zone: IST_ZONE }) >= start);
       });
@@ -265,6 +182,7 @@ export default {
           isToday: cursor.hasSame(DateTime.now().setZone(IST_ZONE), 'day'),
           trades,
           tradeCount: trades.length,
+          closedCount: trades.filter(trade => trade.status !== 'OPEN').length,
           pnl,
         });
         cursor = cursor.plus({ days: 1 });
@@ -280,16 +198,23 @@ export default {
       return weeks;
     });
 
-    const getWeekPnL = (week) => week.reduce((sum, day) => sum + day.pnl, 0);
-    const getWeekTradeCount = (week) => week.reduce((sum, day) => sum + day.tradeCount, 0);
-
     const monthDays = computed(() => calendarDays.value.filter(day => day.isCurrentMonth));
-    const monthlyPnL = computed(() => monthDays.value.reduce((sum, day) => sum + day.pnl, 0));
-    const monthTradingDays = computed(() => monthDays.value.filter(day => day.tradeCount > 0).length);
-    const monthWinningDays = computed(() => monthDays.value.filter(day => day.tradeCount > 0 && day.pnl > 0).length);
-    const monthLosingDays = computed(() => monthDays.value.filter(day => day.tradeCount > 0 && day.pnl < 0).length);
+    // Days outside the month show no result, so they stay out of the week totals too
+    const weekTotal = (week) => {
+      const days = week.filter(day => day.isCurrentMonth && day.tradeCount > 0);
+      return {
+        count: days.reduce((sum, day) => sum + day.closedCount, 0),
+        pnl: days.reduce((sum, day) => sum + day.pnl, 0),
+      };
+    };
 
-    const visibleMonthDays = computed(() => monthDays.value.filter(day => day.tradeCount > 0));
+    const selectedDay = computed(() => {
+      const active = monthDays.value.filter(day => day.tradeCount > 0);
+      return active.find(day => day.date.toISODate() === pickedDate.value) ?? active.at(-1) ?? null;
+    });
+
+    // Open trades have no result yet, so a day with nothing closed is not a trading day
+    const visibleMonthDays = computed(() => monthDays.value.filter(day => day.closedCount > 0));
     const closedTrades = computed(() => {
       const monthStart = currentDate.value.startOf('month');
       const monthEnd = monthStart.endOf('month');
@@ -305,33 +230,36 @@ export default {
       });
     });
 
-    const insights = computed(() => {
-      const winning = closedTrades.value.filter(trade => getTradePnL(trade) > 0);
-      const losing = closedTrades.value.filter(trade => getTradePnL(trade) < 0);
-      const breakeven = closedTrades.value.length - winning.length - losing.length;
-      const netPnL = visibleMonthDays.value.reduce((sum, day) => sum + day.pnl, 0);
-      const tradingDays = visibleMonthDays.value.length;
-      const sortedDays = [...visibleMonthDays.value].sort((a, b) => b.pnl - a.pnl);
-      const greenDays = visibleMonthDays.value.filter(day => day.pnl > 0);
-      const redDays = visibleMonthDays.value.filter(day => day.pnl < 0);
-      const flatDays = visibleMonthDays.value.filter(day => day.pnl === 0).length;
+    const summary = computed(() => {
+      const days = visibleMonthDays.value;
+      const closed = closedTrades.value;
+      const net = days.reduce((sum, day) => sum + day.pnl, 0);
+      const won = closed.filter(trade => getTradePnL(trade) > 0).length;
+      const lost = closed.filter(trade => getTradePnL(trade) < 0).length;
+      const even = closed.length - won - lost;
+      const green = days.filter(day => day.pnl > 0);
+      const red = days.filter(day => day.pnl < 0);
+      const flat = days.length - green.length - red.length;
+      const average = (list) => (list.length ? list.reduce((sum, day) => sum + day.pnl, 0) / list.length : 0);
+      const share = (part, whole) => `${(whole ? (part / whole) * 100 : 0).toFixed(1)}%`;
+      const sorted = [...days].sort((a, b) => b.pnl - a.pnl);
+      const dayStat = (label, day) => ({
+        label,
+        value: day ? formatSignedCurrency(day.pnl) : '—',
+        valueClass: pnlClass(day?.pnl),
+        subtitle: day ? day.date.toFormat('LLL d') : '',
+      });
 
-      const formatDay = (day) => day ? day.date.toFormat('LLL d') : '—';
       return {
-        netPnL,
-        averageDaily: tradingDays ? netPnL / tradingDays : 0,
-        winRate: closedTrades.value.length ? (winning.length / closedTrades.value.length) * 100 : 0,
-        closedTrades: closedTrades.value.length,
-        wins: winning.length,
-        losses: losing.length,
-        breakeven,
-        tradingDays,
-        bestDay: { pnl: sortedDays[0]?.pnl || 0, date: formatDay(sortedDays[0]) },
-        worstDay: { pnl: sortedDays.at(-1)?.pnl || 0, date: formatDay(sortedDays.at(-1)) },
-        averageGreen: greenDays.length ? greenDays.reduce((sum, day) => sum + day.pnl, 0) / greenDays.length : 0,
-        averageRed: redDays.length ? redDays.reduce((sum, day) => sum + day.pnl, 0) / redDays.length : 0,
-        consistency: tradingDays ? (greenDays.length / tradingDays) * 100 : 0,
-        consistencyFlat: flatDays,
+        net,
+        stats: [
+          { label: 'Average day', value: formatSignedCurrency(average(days)), subtitle: `${days.length} trading day${days.length === 1 ? '' : 's'}` },
+          { label: 'Win rate', value: share(won, closed.length), subtitle: `${closed.length} closed: ${won} won, ${lost} lost${even ? `, ${even} even` : ''}` },
+          { label: 'Green days', value: share(green.length, days.length), subtitle: `${green.length} green, ${red.length} red${flat ? `, ${flat} flat` : ''}` },
+          dayStat('Best day', sorted[0]),
+          dayStat('Worst day', sorted.at(-1)),
+          { label: 'Average green / red', value: formatSignedCurrency(average(green)), subtitle: formatSignedCurrency(average(red)) },
+        ],
       };
     });
 
@@ -342,622 +270,232 @@ export default {
     };
 
     const selectDay = (day) => {
-      if (!day.tradeCount) return;
-      selectedDay.value = day;
-      setTimeout(() => document.getElementById('matching-trades')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 0);
+      pickedDate.value = day.date.toISODate();
+      nextTick(() => document.getElementById('day-trades')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
     };
 
-    const scrollToMatchingTrades = () => {
-      if (selectedDay.value) {
-        document.getElementById('matching-trades')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      } else if (calendarDays.value.find(day => day.tradeCount > 0)) {
-        const day = calendarDays.value.find(day => day.tradeCount > 0);
-        selectDay(day);
-      }
-    };
-
-    const formatFullDate = (dt) => dt.toLocaleString(DateTime.DATE_HUGE);
+    const dayLabel = (day) =>
+      `${day.date.toFormat('LLL d')}, ${day.closedCount ? `${formatSignedCurrency(day.pnl)}, ${plural(day.closedCount)}` : day.tradeCount ? `${day.tradeCount} open` : 'no trades'}`;
+    const plural = (count) => `${count} trade${count === 1 ? '' : 's'}`;
 
     return {
-      currentMonthName,
-      currentYear,
+      currentDate,
       weekDays,
       ranges,
-      selectedAccount,
       selectedRange,
       statusFilter,
       outcomeFilter,
       filterOpen,
       activeFilterCount,
       calendarWeeks,
-      calendarDays,
       selectedDay,
-      monthlyPnL,
-      monthTradingDays,
-      monthWinningDays,
-      monthLosingDays,
-      insights,
+      summary,
       prevMonth,
       nextMonth,
       clearFilters,
       selectDay,
-      scrollToMatchingTrades,
-      getWeekPnL,
-      getWeekTradeCount,
+      weekTotal,
+      dayLabel,
+      plural,
       formatSignedCurrency,
-      displayCurrency,
-      formatFullDate,
+      formatCompactCurrency,
+      pnlClass,
     };
   },
 };
 </script>
 
 <style scoped>
-.calendar-page {
-  width: 100%;
-}
-
-.calendar-page button,
-.calendar-page select {
-  font-family: var(--font-family);
-}
-
-.calendar-toolbar {
-  min-height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 12px;
-  position: relative;
-  z-index: 20;
-}
-
-.toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.account-select-wrap {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: 38px;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--glass-border);
-  border-radius: 7px;
-  color: var(--color-text-secondary);
-}
-
-.account-select-wrap > svg:first-child {
-  position: absolute;
-  left: 10px;
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-}
-
-.account-select {
-  height: 100%;
-  min-width: 145px;
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-primary);
-  padding: 0 34px 0 33px;
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.select-chevron {
-  position: absolute;
-  right: 10px;
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  pointer-events: none;
-}
-
-.range-tabs {
-  height: 38px;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--glass-border);
-  border-radius: 7px;
-}
-
-.range-tabs button {
-  height: 30px;
-  min-width: 39px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.range-tabs button.active {
-  background: var(--color-bg-tertiary);
-  color: var(--color-text-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-
 .filter-wrap {
   position: relative;
 }
 
-.filter-button {
-  height: 38px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  border: 1px solid var(--glass-border);
-  border-radius: 7px;
-  background: var(--color-bg-secondary);
-  color: var(--color-text-primary);
-  padding: 0 11px;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.filter-button.active {
-  border-color: var(--color-primary);
-}
-
-.filter-button svg,
-.matching-link svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-}
-
 .filter-popover {
   position: absolute;
-  top: 44px;
+  top: calc(100% + 6px);
   right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
   width: 230px;
-  padding: 14px;
-  border: 1px solid var(--glass-border);
-  border-radius: 8px;
+  padding: var(--spacing-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
   background: var(--color-bg-secondary);
-  box-shadow: var(--shadow-xl);
-}
-
-.filter-popover label {
-  display: block;
-  color: var(--color-text-tertiary);
-  font-size: 13px;
-  font-weight: 700;
-  margin-bottom: 10px;
-}
-
-.filter-popover select {
-  width: 100%;
-  height: 36px;
-  margin-top: 5px;
-  border: 1px solid var(--glass-border);
-  border-radius: 6px;
-  background: var(--color-bg-tertiary);
-  color: var(--color-text-primary);
-  padding: 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.clear-filter {
-  width: 100%;
-  height: 32px;
-  border: 1px solid var(--glass-border);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-  cursor: pointer;
+  box-shadow: var(--shadow-float);
 }
 
 .month-nav {
-  height: 38px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  background: var(--color-bg-secondary);
-  border: 1px solid var(--glass-border);
-  border-radius: 7px;
-  padding: 3px;
+  gap: 6px;
 }
 
-.month-nav button {
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.month-nav button:hover {
-  background: var(--color-bg-tertiary);
-  color: var(--color-text-primary);
-}
-
-.month-nav span {
-  min-width: 112px;
-  text-align: center;
-  color: var(--color-text-primary);
-  font-size: 14px;
-  font-weight: 700;
-}
-
-.month-calendar {
-  overflow: hidden;
-  border: 1px solid var(--glass-border);
-  border-radius: 10px;
-  background: var(--color-bg-secondary);
-  box-shadow: var(--shadow-sm);
-}
-
-.calendar-head,
-.calendar-row {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr)) 112px;
-}
-
-.calendar-head {
-  height: 44px;
-  align-items: center;
-  border-bottom: 1px solid var(--glass-border);
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.calendar-head div {
-  padding-left: 10px;
-}
-
-.calendar-head div:last-child {
-  text-align: right;
-  padding-right: 10px;
-}
-
-.calendar-row {
-  min-height: 88px;
-  border-bottom: 1px solid var(--glass-border);
-}
-
-.calendar-row:last-child {
-  border-bottom: 0;
-}
-
-.calendar-day {
-  position: relative;
-  min-width: 0;
-  border: 0;
-  border-right: 1px solid var(--glass-border);
-  border-radius: 0;
-  background: var(--color-bg-secondary);
-  color: var(--color-text-primary);
-  padding: 9px 10px;
-  text-align: left;
-  cursor: default;
-  overflow: hidden;
-}
-
-.calendar-day.has-trades,
-.calendar-day.profit-day,
-.calendar-day.loss-day {
-  cursor: pointer;
-}
-
-.calendar-day.other-month {
-  color: var(--color-text-muted);
-  opacity: 0.38;
-}
-
-.calendar-day.profit-day {
-  background: color-mix(in srgb, var(--color-profit) 19%, transparent);
-}
-
-.calendar-day.loss-day {
-  background: color-mix(in srgb, var(--color-loss) 11%, transparent);
-}
-
-.calendar-day.selected-day {
-  box-shadow: inset 0 0 0 2px var(--color-primary);
-}
-
-.calendar-day:hover {
-  filter: brightness(1.03);
-}
-
-.day-number {
-  display: block;
-  height: 18px;
-  color: var(--color-text-tertiary);
-  font-size: 13px;
+.month-nav strong {
+  min-width: 140px;
   font-weight: 600;
+  text-align: center;
 }
 
-.day-result {
-  display: flex;
-  flex-direction: column;
+.summary {
+  flex-flow: row wrap;
   align-items: flex-end;
-  margin-top: 7px;
+  justify-content: space-between;
+  gap: var(--spacing-xl) var(--spacing-2xl);
+}
+
+.net {
+  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-weight: 600;
+  font-stretch: 120%;
   line-height: 1.15;
 }
 
-.day-result strong,
-.week-result strong {
-  font-size: 13px;
-  font-weight: 800;
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) 100px;
+  gap: 6px;
+}
+
+.week {
+  text-align: right;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  height: 96px;
+  padding: 10px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--color-bg-secondary);
+  text-align: left;
+}
+
+.day:disabled {
+  opacity: 1;
+}
+
+.day.outside {
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.day.green {
+  background: var(--color-profit-bg);
+}
+
+.day.red {
+  background: var(--color-loss-bg);
+}
+
+.day[aria-pressed='true'] {
+  border-color: var(--color-accent);
+}
+
+.day:not(:disabled):hover {
+  filter: brightness(1.12);
+}
+
+.number {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.today .number {
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.amount {
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.day-result span,
-.week-result span {
-  margin-top: 4px;
-  color: var(--color-text-secondary);
-  font-size: 11px;
-  font-weight: 600;
+.short {
+  display: none;
 }
 
-.week-result {
+.count {
+  font-size: var(--font-size-xs);
+}
+
+.total {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  justify-content: flex-start;
-  padding: 9px 10px;
-  text-align: right;
-  line-height: 1.15;
+  justify-content: center;
 }
 
-.calendar-footer {
-  height: 42px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-top: 1px solid var(--glass-border);
-  padding: 0 12px;
-  color: var(--color-text-primary);
-  font-size: 13px;
+.total strong {
   font-weight: 600;
 }
 
-.calendar-footer strong {
-  font-size: 14px;
-}
-
-.insights-section {
-  margin-top: 24px;
-}
-
-.insights-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.insights-heading h2 {
-  margin: 0 0 2px;
-  color: var(--color-text-primary);
-  font-size: 16px;
-}
-
-.insights-heading p {
-  margin: 0;
-  color: var(--color-text-tertiary);
-  font-size: 13px;
-}
-
-.matching-link {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  border: 0;
-  background: transparent;
-  color: var(--color-text-tertiary);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.insights-grid {
-  display: grid;
-  gap: 10px;
-}
-
-.primary-insights {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin-bottom: 10px;
-}
-
-.secondary-insights {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.insight-card {
-  min-height: 112px;
-  border: 1px solid var(--glass-border);
-  border-radius: 9px;
-  background: var(--color-bg-secondary);
-  padding: 16px;
-  box-shadow: var(--shadow-sm);
-}
-
-.secondary-insights .insight-card {
-  min-height: 128px;
-}
-
-.card-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--color-text-tertiary);
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.info {
-  font-size: 12px;
-  cursor: help;
-}
-
-.insight-card > strong {
-  display: block;
-  margin-top: 20px;
-  color: var(--color-text-primary);
-  font-size: 26px;
-  line-height: 1;
-}
-
-.insight-card p {
-  margin: 8px 0 0;
-  color: var(--color-text-tertiary);
-  font-size: 13px;
-}
-
-.metric-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 12px;
-  color: var(--color-text-secondary);
-  font-size: 13px;
-}
-
-.metric-row strong {
-  font-size: 13px;
-}
-
-.metric-row small {
-  margin-left: 4px;
-  color: var(--color-text-tertiary);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.day-details {
-  margin-top: 18px;
-  border: 1px solid var(--glass-border);
-  border-radius: 9px;
-  background: var(--color-bg-secondary);
-  padding: 16px;
-}
-
-.details-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  margin-bottom: 12px;
-}
-
-.details-header h3 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.details-header p {
-  margin: 2px 0 0;
-  font-size: 13px;
-}
-
-.details-header button {
-  border: 1px solid var(--glass-border);
-  border-radius: 6px;
-  background: var(--color-bg-tertiary);
-  color: var(--color-text-secondary);
-  padding: 6px 10px;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-@media (max-width: 980px) {
-  .calendar-toolbar {
-    align-items: flex-start;
+/* Full amounts need about 95px of cell */
+@media (max-width: 1100px) {
+  .full,
+  .count {
+    display: none;
   }
 
-  .toolbar-right {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-
-  .primary-insights {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .short {
+    display: inline;
   }
 }
 
-@media (max-width: 720px) {
-  .calendar-toolbar {
-    display: block;
-  }
-
-  .toolbar-left {
-    margin-bottom: 8px;
-  }
-
-  .toolbar-right {
-    justify-content: flex-start;
+@media (max-width: 640px) {
+  .page-actions,
+  .month-nav,
+  .page-actions .segmented {
+    width: 100%;
   }
 
   .month-nav {
-    margin-left: auto;
+    justify-content: space-between;
   }
 
-  .calendar-head,
-  .calendar-row {
-    grid-template-columns: repeat(7, minmax(72px, 1fr)) 112px;
+  .page-actions .segmented button {
+    padding: 0 6px;
   }
 
-  .month-calendar {
-    overflow-x: auto;
+  .filter-popover {
+    right: auto;
+    left: 0;
   }
 
-  .calendar-head,
-  .calendar-rows,
-  .calendar-footer {
-    min-width: 572px;
+  .stat-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
   }
 
-  .secondary-insights {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 520px) {
-  .range-tabs button {
-    min-width: 34px;
+  .grid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
   }
 
-  .month-nav {
-    margin-left: 0;
+  .week {
+    display: none;
   }
 
-  .primary-insights {
-    grid-template-columns: 1fr;
+  .weekday {
+    text-align: center;
   }
 
-  .insights-heading {
-    display: block;
+  .day {
+    height: 62px;
+    padding: 6px 4px;
   }
 
-  .matching-link {
-    margin-top: 8px;
+  .amount {
+    font-size: 0.6875rem;
   }
 }
 </style>

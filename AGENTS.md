@@ -29,7 +29,7 @@ Single test file: `node --test tests/calculations.test.js`.
 src/
   main.js                 createApp + Pinia + router
   router.js               hash-history routes; every page is lazy-loaded
-  App.vue                 header (Live/Paper profile, Trades/Options collection, theme), <RouterView> in <KeepAlive>
+  App.vue                 side panel (Live/Paper, Trades/Options, pages, trade counter, $/₹, theme); top + bottom bar at ≤900px; <RouterView> in <KeepAlive>
   stores/
     journal.js            Pinia store: profileMode, activeCollection, the ONE trades subscription, loading/error
     filters.js            Pinia store: TradeList filters, synced with the URL query (?search=&status=&symbol=&strategy=&from=&to=&sort=&order=)
@@ -41,7 +41,10 @@ src/
     collectionStore.js    legacy shim: do not use in new code (use the journal store)
   utils/
     calculations.js       pure trade math (PnL, fees, funding, equity, streaks, drawdown, Sharpe …); unit-tested
-    formatters.js         display formatting (currency, dates via Luxon, %, side, mode)
+    formatters.js         display formatting (currency, prices, dates via Luxon, %, side)
+    chartKit.js           Chart.js setup: useChart(), tooltip(), moneyAxis(), timeAxis(), barLabels()
+    chartTheme.js         chart colours read from the CSS variables
+    useMonthFilter.js     month picker state shared by the Overview cards
   components/             pages (Dashboard, Analytics, AllTrades, CalendarView) and charts/widgets
   assets/styles/index.css global design tokens + utility classes (imported in main.js)
 tests/                    node:test unit tests for src/utils
@@ -64,8 +67,15 @@ Routes: `/dashboard` (default), `/analytics`, `/trades`, `/calendar`. To add a p
   (that is what every component except the unused `HelloWorld.vue` does). Match it; don't
   introduce `<script setup>` or TypeScript piecemeal.
 - **Styling:** plain CSS with the custom properties and utility classes in
-  `src/assets/styles/index.css` (`.glass-card`, `.btn`, `.badge-*`, `.profit`/`.loss`, spacing and
-  font-size tokens). No Tailwind or CSS framework. Light/dark theming works through those variables.
+  `src/assets/styles/index.css` (`.page`, `.panel`, `.btn`, `.segmented`, `.tabs`, `.table`, `.kv`,
+  `.stat-grid`, `.profit`/`.loss`, spacing and font-size tokens). No Tailwind or CSS framework.
+  Light/dark theming works through those variables. Panels are flat: never a box inside a box.
+  Use `--color-primary` for fills and `--color-accent` for lines and text. Icons come from
+  `AppIcon.vue`, dialogs from `AppModal.vue`.
+- **Charts:** build them with `useChart(canvas, source, build)` from `chartKit.js`; it handles
+  updates, theme and currency changes, and cleanup. Give the canvas a `.chart` box with a fixed height.
+- **Trade rows** on the Trades page are virtually scrolled: `ROW_HEIGHT` and `PHONE_ROW_HEIGHT` in
+  `TradeList.vue` must match the row heights in its CSS.
 - **Bundle:** `vite.config.js` splits `charts`, `firebase` and `framework` chunks, and pages are
   lazy-loaded. Keep heavy imports (Chart.js and friends) inside chart components.
 
@@ -108,11 +118,13 @@ Routes: `/dashboard` (default), `/analytics`, `/trades`, `/calendar`. To add a p
 ## Number formatting
 
 Money in this app is **US dollars** (Delta Exchange PnL, fees and prices), shown with the `$`
-symbol and **Indian digit grouping**: `$1,23,456.7800`, with the sign before the symbol
-(`-$52,302.0000`, `+$1,250.00`). Always go through `src/utils/formatters.js`:
+symbol and **Indian digit grouping**: `$1,23,456.78`, with the sign before the symbol
+(`-$52,302.00`, `+$1,250.00`). Always go through `src/utils/formatters.js`:
 
-- `formatCurrency(v, '$', decimals = 4)` / `formatPnL(v)` for amounts
+- `formatCurrency(v, '$', decimals = 2)` for amounts
+- `formatPrice(v)` for entry, exit and stop prices (4 decimals below 10)
 - `formatSignedCurrency(v, decimals = 2)` for values that always show `+`/`-`
+- `formatCompactCurrency(v)` for tight spaces such as phone calendar cells (`+$402`, `-₹34K`, `+₹1.2L`)
 - `formatAxisCurrency(v)` for Chart.js tick callbacks
 - `groupIndian(v, decimals)` for a bare grouped number
 

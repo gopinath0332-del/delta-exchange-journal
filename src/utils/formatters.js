@@ -26,7 +26,7 @@ export function setUsdInrRate(rate) {
 /** Symbol of the active display currency: '$' or '₹'. */
 export const currencySymbol = () => (displayCurrency.value === 'INR' ? '₹' : '$');
 
-// Only '$' amounts convert; callers pass '' for asset prices, which stay as quoted.
+// Only '$' amounts convert; asset prices go through formatPrice and stay as quoted.
 function toDisplay(value, currency, decimals) {
   if (currency !== '$' || displayCurrency.value !== 'INR') return { value, currency, decimals };
   return { value: value * usdInrRate.value, currency: '₹', decimals: Math.min(decimals, 2) };
@@ -47,18 +47,42 @@ export function groupIndian(value, decimals = 2) {
 
 /**
  * Format currency value with proper decimals and sign.
- * Uses Indian digit grouping; the sign goes before the symbol (-$1,23,456.7800).
+ * Uses Indian digit grouping; the sign goes before the symbol (-$1,23,456.78).
  * @param {number} value - Currency value
  * @param {string} currency - Currency symbol (default: '$')
- * @param {number} decimals - Fraction digits (default: 4)
+ * @param {number} decimals - Fraction digits (default: 2)
  * @returns {string} Formatted currency string
  */
-export function formatCurrency(value, currency = '$', decimals = 4) {
+export function formatCurrency(value, currency = '$', decimals = 2) {
   ({ value, currency, decimals } = toDisplay(value, currency, decimals));
   if (typeof value !== 'number' || isNaN(value)) return `${currency}${(0).toFixed(decimals)}`;
 
   const isNegative = value < 0 && Number(Math.abs(value).toFixed(decimals)) !== 0;
   return `${isNegative ? '-' : ''}${currency}${groupIndian(Math.abs(value), decimals)}`;
+}
+
+/**
+ * Asset price as quoted, never converted: 4 decimals below 10, else 2.
+ * @param {number} value - Price
+ * @returns {string} e.g. "96,400.00", "0.3144" or "—"
+ */
+export function formatPrice(value) {
+  if (typeof value !== 'number' || isNaN(value)) return '—';
+  return formatCurrency(value, '', Math.abs(value) < 10 ? 4 : 2);
+}
+
+/**
+ * Signed amount for tight spaces: no decimals, then K / L / Cr.
+ * @param {number} value - Amount in USD
+ * @returns {string} e.g. "+$402", "-₹34K", "+₹1.2L"
+ */
+export function formatCompactCurrency(value) {
+  const { value: shown, currency } = toDisplay(Number(value) || 0, '$', 0);
+  const size = Math.abs(shown);
+  const [unit, suffix] = [[1e7, 'Cr'], [1e5, 'L'], [1e3, 'K']].find(([limit]) => size >= limit) ?? [1, ''];
+  const scaled = size / unit;
+  const body = suffix ? `${+scaled.toFixed(scaled < 10 ? 1 : 0)}${suffix}` : size.toFixed(0);
+  return `${shown < 0 && body !== '0' ? '-' : '+'}${currency}${body}`;
 }
 
 /**
@@ -207,6 +231,16 @@ export function formatTradeSide(side) {
   };
 }
 
+/** 'Long' or 'Short' from the side a trade was entered on. */
+export function formatPosition(entrySide) {
+  const side = String(entrySide || '').toLowerCase();
+  if (side === 'buy' || side === 'long') return 'Long';
+  return side === 'sell' || side === 'short' ? 'Short' : '—';
+}
+
+/** CSS class for an amount: profit, loss, or none when it is zero or missing. */
+export const pnlClass = (value) => (value > 0 ? 'profit' : value < 0 ? 'loss' : '');
+
 /**
  * Format large numbers with K/M suffix
  * @param {number} value - Number to format
@@ -225,20 +259,6 @@ export function formatLargeNumber(value) {
   } else {
     return `${sign}${absValue.toFixed(2)}`;
   }
-}
-
-/**
- * Format mode (paper/live) with appropriate styling
- * @param {string} mode - Trading mode
- * @returns {Object} {text: mode, className: CSS class}
- */
-export function formatMode(mode) {
-  const modeUpper = (mode || 'UNKNOWN').toUpperCase();
-
-  return {
-    text: modeUpper,
-    className: modeUpper === 'PAPER' ? 'mode-paper' : 'mode-live',
-  };
 }
 
 /**

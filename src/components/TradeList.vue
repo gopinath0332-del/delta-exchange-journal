@@ -1,232 +1,129 @@
 <template>
-  <div class="trade-list">
-    <!-- Filters (if not limited) -->
-    <div v-if="!limit" class="filters-section mb-lg">
-      <div class="filters-grid">
-        <!-- Search -->
-        <input
-          v-model="searchQuery"
-          type="text"
-          class="input"
-          placeholder="Search by symbol, strategy..."
-        />
-
-        <!-- Status Filter -->
-        <select v-model="statusFilter" class="select">
-          <option value="">All Status</option>
-          <option value="OPEN">Open</option>
-          <option value="PARTIAL_CLOSED">Partial</option>
-          <option value="CLOSED">Closed</option>
-        </select>
-
-        <!-- Symbol Filter -->
+  <div class="trade-list" :class="{ docked: isAllTrades && isWide && selectedTrade }">
+    <div v-if="isAllTrades" class="filters">
+      <label class="field search">
+        Search
+        <input v-model="searchQuery" type="search" class="input" placeholder="Symbol or strategy" />
+      </label>
+      <label class="field">
+        Symbol
         <select v-model="symbolFilter" class="select">
-          <option value="">All Symbols</option>
-          <option v-for="symbol in uniqueSymbols" :key="symbol" :value="symbol">
-            {{ symbol }}
-          </option>
+          <option value="">All symbols</option>
+          <option v-for="symbol in uniqueSymbols" :key="symbol" :value="symbol">{{ symbol }}</option>
         </select>
-
-        <!-- Strategy Filter -->
+      </label>
+      <label class="field">
+        Strategy
         <select v-model="strategyFilter" class="select">
-          <option value="">All Strategies</option>
-          <option v-for="strategy in uniqueStrategies" :key="strategy" :value="strategy">
-            {{ strategy }}
-          </option>
+          <option value="">All strategies</option>
+          <option v-for="strategy in uniqueStrategies" :key="strategy" :value="strategy">{{ strategy }}</option>
         </select>
-      </div>
-
-      <!-- Date Range Filters -->
-      <div class="date-filters mt-md">
-        <div class="date-filter-group">
-          <label for="startDate" class="date-label">From Date</label>
-          <input
-            id="startDate"
-            v-model="startDate"
-            type="date"
-            class="input date-input"
-            placeholder="Start date"
-          />
-        </div>
-        <div class="date-filter-group">
-          <label for="endDate" class="date-label">To Date</label>
-          <input
-            id="endDate"
-            v-model="endDate"
-            type="date"
-            class="input date-input"
-            placeholder="End date"
-          />
-        </div>
-      </div>
-
-      <button v-if="hasActiveFilters" @click="clearFilters" class="btn btn-secondary mt-md">
-        Clear Filters
-      </button>
+      </label>
+      <label class="field">
+        Closed from
+        <input v-model="startDate" type="date" class="input" />
+      </label>
+      <label class="field">
+        Closed to
+        <input v-model="endDate" type="date" class="input" />
+      </label>
+      <button v-if="hasActiveFilters" type="button" class="btn" @click="clearFilters">Clear filters</button>
     </div>
 
-    <!-- Table -->
-    <div
-      ref="containerRef"
-      class="table-container"
-      :class="{ 'virtual-scroll': !limit }"
-      @scroll="handleScroll"
-    >
-      <table class="table">
+    <div ref="containerRef" class="rows" :class="{ panel: isAllTrades, 'virtual-scroll': isAllTrades }" @scroll="handleScroll">
+      <!-- Phone: two lines per trade instead of a sideways-scrolling table -->
+      <ul v-if="isPhone" class="phone-list" :style="{ paddingTop: `${paddingTop}px`, paddingBottom: `${paddingBottom}px` }">
+        <li v-for="trade in visibleTrades" :key="trade.id">
+          <button type="button" class="phone-row" @click="selectedId = trade.id">
+            <span>
+              <strong>{{ trade.symbol }}</strong>
+              <span v-if="trade.status === 'OPEN'" class="small">{{ formatPosition(trade.entry_side) }} at {{ formatPrice(trade.entry_price) }}</span>
+              <span v-else class="small">{{ formatShortDate(trade.entry_timestamp) }}{{ trade.days_held != null ? `, held ${trade.days_held}d` : '' }}</span>
+            </span>
+            <span v-if="trade.status === 'OPEN'" class="end">
+              <strong class="status status-OPEN">Open</strong>
+              <span class="small">{{ formatCurrency(getMargin(trade)) }}</span>
+            </span>
+            <span v-else class="end">
+              <strong :class="pnlClass(getTradePnL(trade))">{{ formatSignedCurrency(getTradePnL(trade)) }}</strong>
+              <span class="small">{{ phoneNote(trade) }}</span>
+            </span>
+          </button>
+        </li>
+      </ul>
+
+      <table v-else class="table">
         <thead>
           <tr>
-            <th @click="sortBy('symbol')" class="sortable">
-              Symbol
-              <span v-if="sortColumn === 'symbol'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+            <th
+              v-for="column in columns"
+              :key="column.key"
+              scope="col"
+              :class="{ num: column.numeric }"
+              :aria-sort="sortColumn === column.key ? (sortDirection === 'asc' ? 'ascending' : 'descending') : undefined"
+            >
+              <button v-if="column.sortable" type="button" class="sort-btn" @click="sortBy(column.key)">
+                {{ column.label }}<span v-if="sortColumn === column.key" class="sort-arrow">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+              </button>
+              <template v-else>{{ column.label }}</template>
             </th>
-            <th @click="sortBy('entry_timestamp')" class="sortable">
-              Entry Date
-              <span v-if="sortColumn === 'entry_timestamp'">
-                {{ sortDirection === 'asc' ? '↑' : '↓' }}
-              </span>
-            </th>
-            <th v-if="!isAllTrades">Entry</th>
-            <th v-if="!isAllTrades">Exit</th>
-            <th @click="sortBy('pnl')" class="sortable">
-              PnL
-              <span v-if="sortColumn === 'pnl'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
-            </th>
-            <th v-if="isAllTrades" @click="sortBy('pnl_percentage')" class="sortable">
-              PnL %
-              <span v-if="sortColumn === 'pnl_percentage'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
-            </th>
-            <th @click="sortBy('r_multiple')" class="sortable">
-              R-Multiple
-              <span v-if="sortColumn === 'r_multiple'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
-            </th>
-            <th @click="sortBy('days_held')" class="sortable">
-              Days
-              <span v-if="sortColumn === 'days_held'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
-            </th>
-            <th @click="sortBy('margin_used')" class="sortable">
-              {{ journal.activeCollection === TRADE_COLLECTION ? 'Margin Used' : 'Premium Collected' }}
-              <span v-if="sortColumn === 'margin_used'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
-            </th>
-            <th v-if="!isAllTrades">Leverage</th>
-            <th v-if="!isAllTrades">Strategy</th>
-            <th class="tight-col">Status</th>
-            <th v-if="!isAllTrades" class="tight-col text-left">Mode</th>
-            <th class="tight-col">Actions</th>
           </tr>
         </thead>
         <tbody>
-          <!-- Bottom/Top Spacers for Virtual Scrolling -->
-          <tr v-if="paddingTop > 0" :style="{ height: paddingTop + 'px' }">
-            <td :colspan="isAllTrades ? 9 : 13" style="padding: 0; border: none; height: inherit;"></td>
-          </tr>
+          <!-- Spacers stand in for the rows that virtual scrolling leaves out -->
+          <tr v-if="paddingTop > 0" class="spacer" :style="{ height: `${paddingTop}px` }"><td :colspan="columns.length"></td></tr>
 
           <tr
             v-for="trade in visibleTrades"
             :key="trade.id"
-            :class="['trade-row', trade.status === 'CLOSED' ? getPnLClass(getDisplayPnL(trade)) : 'neutral']"
+            class="trade-row"
+            :class="{ selected: selectedId === trade.id }"
+            @click="selectedId = trade.id"
           >
-            <td @click="selectTrade(trade)" class="font-semibold">{{ trade.symbol }}</td>
-            <td @click="selectTrade(trade)">{{ formatShortDate(trade.entry_timestamp) }}</td>
-            <td v-if="!isAllTrades" @click="selectTrade(trade)">
-              <span :class="`side-${trade.entry_side}`">
-                {{ trade.entry_side?.toUpperCase() }}
-              </span>
-              @ {{ formatCurrency(trade.entry_price, '') }}
-            </td>
-            <td v-if="!isAllTrades" @click="selectTrade(trade)">
-              <span v-if="trade.status !== 'OPEN'">
-                <span :class="`side-${trade.exit_side}`">
-                  {{ trade.exit_side?.toUpperCase() }}
-                </span>
-                @ {{ formatCurrency(trade.exit_price, '') }}
-              </span>
-              <span v-else class="text-muted">-</span>
-            </td>
-            <td @click="selectTrade(trade)" :class="getPnLClass(getDisplayPnL(trade))">
-              {{ trade.status !== 'OPEN' ? formatCurrency(getDisplayPnL(trade)) : 'OPEN' }}
-            </td>
-            <td v-if="isAllTrades" @click="selectTrade(trade)" :class="getPnLClass(getPnLPercent(trade))">
-              {{ getPnLPercent(trade) != null ? formatPercentage(getPnLPercent(trade)) : '-' }}
-            </td>
-            <td @click="selectTrade(trade)" :class="getPnLClass(trade.r_multiple)">
-              {{ trade.r_multiple != null ? trade.r_multiple.toFixed(2) + 'R' : '-' }}
-            </td>
-            <td @click="selectTrade(trade)">{{ trade.days_held != null ? trade.days_held + 'd' : '-' }}</td>
-            <td @click="selectTrade(trade)">
-              {{ formatCurrency(journal.activeCollection === TRADE_COLLECTION ? trade.margin_used : trade.total_premium_collected) }}
-            </td>
-            <td v-if="!isAllTrades" @click="selectTrade(trade)">{{ trade.leverage != null ? trade.leverage + 'x' : '-' }}</td>
-            <td v-if="!isAllTrades" @click="selectTrade(trade)">{{ trade.strategy_name || 'N/A' }}</td>
-            <td @click="selectTrade(trade)" class="tight-col">
-              <span class="badge" :class="`badge-${getStatusDisplay(trade).cssClass}`">
-                {{ getStatusDisplay(trade).label }}
-              </span>
-            </td>
-            <td v-if="!isAllTrades" @click="selectTrade(trade)" class="text-left tight-col">
-              <span class="badge" :class="`badge-${trade.mode?.toLowerCase()}`">
-                {{ trade.mode }}
-              </span>
-            </td>
-            <td class="actions-cell tight-col">
-              <button @click.stop="copyTrade(trade)" class="btn-icon" title="Copy Trade" aria-label="Copy trade">
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <rect x="8" y="8" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
-                  <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" fill="none" stroke="currentColor" stroke-width="2"/>
-                </svg>
-              </button>
-              <button @click.stop="editTrade(trade)" class="btn-icon" title="Edit Trade" aria-label="Edit trade">
-                <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-                  <path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                  <path d="m13.5 6.5 4 4" fill="none" stroke="currentColor" stroke-width="2"/>
-                </svg>
-              </button>
-            </td>
+            <template v-for="column in columns" :key="column.key">
+              <th v-if="column.key === 'symbol'" scope="row">
+                <button type="button" class="row-btn" :aria-label="`Details for ${trade.symbol}`">{{ trade.symbol }}</button>
+              </th>
+              <td v-else-if="column.key === 'entry_timestamp'">{{ formatShortDate(trade.entry_timestamp) }}</td>
+              <td v-else-if="column.key === 'entry'">{{ formatPosition(trade.entry_side) }} {{ formatPrice(trade.entry_price) }}</td>
+              <td v-else-if="column.key === 'side'">{{ formatPosition(trade.entry_side) }}</td>
+              <td v-else-if="column.key === 'pnl'" class="num" :class="trade.status !== 'OPEN' && pnlClass(getTradePnL(trade))">
+                {{ trade.status !== 'OPEN' ? formatCurrency(getTradePnL(trade)) : '–' }}
+              </td>
+              <td v-else-if="column.key === 'pnl_percentage'" class="num" :class="pnlClass(getPnLPercent(trade))">
+                {{ getPnLPercent(trade) != null ? formatPercentage(getPnLPercent(trade)) : '–' }}
+              </td>
+              <td v-else-if="column.key === 'r_multiple'" class="num">{{ formatR(trade) }}</td>
+              <td v-else-if="column.key === 'days_held'" class="num">{{ trade.days_held != null ? `${trade.days_held}d` : '–' }}</td>
+              <td v-else-if="column.key === 'margin_used'" class="num">{{ formatCurrency(getMargin(trade)) }}</td>
+              <td v-else class="num"><span class="status" :class="`status-${trade.status}`">{{ getStatusDisplay(trade) }}</span></td>
+            </template>
           </tr>
 
-          <!-- Bottom Spacer for Virtual Scrolling -->
-          <tr v-if="paddingBottom > 0" :style="{ height: paddingBottom + 'px' }">
-            <td :colspan="isAllTrades ? 9 : 13" style="padding: 0; border: none; height: inherit;"></td>
-          </tr>
+          <tr v-if="paddingBottom > 0" class="spacer" :style="{ height: `${paddingBottom}px` }"><td :colspan="columns.length"></td></tr>
         </tbody>
       </table>
 
-      <div v-if="filteredTrades.length === 0" class="empty-state">
-        <p>No trades found</p>
-      </div>
+      <p v-if="filteredTrades.length === 0" class="empty-state">{{ view === 'open' ? 'No open trades' : 'No trades found' }}</p>
     </div>
 
-    <!-- Trade Detail Modal (if selected) -->
-    <div v-if="selectedTrade" class="modal-overlay" @click="selectedTrade = null">
-      <div class="modal-content" @click.stop>
-        <button class="modal-close" @click="selectedTrade = null">×</button>
-        <TradeCard :trade="selectedTrade" />
-      </div>
-    </div>
+    <!-- Details: beside the list on wide screens, in a dialog elsewhere -->
+    <template v-if="selectedTrade">
+      <aside v-if="isAllTrades && isWide" class="panel details" aria-label="Trade details">
+        <TradeCard :trade="selectedTrade" @close="selectedId = null" @edit="editTrade(selectedTrade)" @copy="copyTrade(selectedTrade)" />
+      </aside>
+      <AppModal v-else class="narrow" label="Trade details" @close="selectedId = null">
+        <TradeCard class="in-modal" :trade="selectedTrade" @close="selectedId = null" @edit="editTrade(selectedTrade)" @copy="copyTrade(selectedTrade)" />
+      </AppModal>
+    </template>
 
-    <!-- Trade Edit Modal (if editing) -->
-    <div v-if="editingTrade" class="modal-overlay" @click="editingTrade = null">
-      <div class="modal-content" @click.stop>
-        <button class="modal-close" @click="editingTrade = null">×</button>
-        <TradeEditForm 
-          :trade="editingTrade" 
-          @updated="onTradeUpdated" 
-          @cancel="editingTrade = null" 
-        />
-      </div>
-    </div>
+    <AppModal v-if="editingTrade" label="Edit trade" @close="editingTrade = null">
+      <TradeEditForm :trade="editingTrade" @updated="editingTrade = null" @cancel="editingTrade = null" />
+    </AppModal>
 
-    <!-- Trade Copy Modal -->
-    <div v-if="copyingTrade" class="modal-overlay" @click="copyingTrade = null">
-      <div class="modal-content" @click.stop>
-        <button class="modal-close" @click="copyingTrade = null">×</button>
-        <TradeEditForm 
-          :trade="copyingTrade" 
-          :copy-mode="true"
-          @updated="onTradeCopied" 
-          @cancel="copyingTrade = null" 
-        />
-      </div>
-    </div>
+    <AppModal v-if="copyingTrade" label="Copy trade" @close="copyingTrade = null">
+      <TradeEditForm :trade="copyingTrade" copy-mode @updated="copyingTrade = null" @cancel="copyingTrade = null" />
+    </AppModal>
   </div>
 </template>
 
@@ -234,17 +131,41 @@
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
+import AppModal from './AppModal.vue';
 import TradeCard from './TradeCard.vue';
 import TradeEditForm from './TradeEditForm.vue';
-import { formatCurrency, formatPercentage, formatShortDate } from '../utils/formatters';
+import { formatCurrency, formatPercentage, formatPosition, formatPrice, formatShortDate, formatSignedCurrency, pnlClass } from '../utils/formatters';
 import { calculateTradePnLPercentage, getTradePnL, getTradeDate, istParts } from '../utils/calculations';
 import { useJournalStore } from '../stores/journal';
 import { useTradeFiltersStore } from '../stores/filters';
 import { TRADE_COLLECTION } from '../firebase/constants';
 
+// Each page shows its own columns. Header clicks sort by the value on screen.
+const VIEWS = {
+  all: ['symbol', 'entry_timestamp', 'pnl', 'pnl_percentage', 'r_multiple', 'days_held', 'margin_used', 'status'],
+  open: ['symbol', 'entry', 'margin_used', 'entry_timestamp'],
+  day: ['symbol', 'side', 'pnl', 'pnl_percentage', 'r_multiple', 'days_held', 'margin_used'],
+};
+const RIGHT_ALIGNED = ['pnl', 'pnl_percentage', 'r_multiple', 'days_held', 'margin_used', 'status'];
+const UNSORTED = ['entry', 'side'];
+
+// Virtual scrolling needs fixed row heights; these match the heights set in the styles below
+const ROW_HEIGHT = 57;
+const PHONE_ROW_HEIGHT = 66;
+
+const mediaQuery = (query) => {
+  const list = window.matchMedia(query);
+  const matches = ref(list.matches);
+  const update = () => { matches.value = list.matches; };
+  onMounted(() => list.addEventListener('change', update));
+  onUnmounted(() => list.removeEventListener('change', update));
+  return matches;
+};
+
 export default {
   name: 'TradeList',
   components: {
+    AppModal,
     TradeCard,
     TradeEditForm,
   },
@@ -253,17 +174,24 @@ export default {
       type: Array,
       required: true,
     },
+    view: {
+      type: String,
+      default: 'all',
+      validator: (view) => view in VIEWS,
+    },
     limit: {
       type: Number,
-      default: null,
+      default: Infinity,
     },
   },
   setup(props) {
     const route = useRoute();
     const router = useRouter();
     const journal = useJournalStore();
-    // Only the All Trades page omits `limit`; Overview and Calendar pass one
-    const isAllTrades = computed(() => props.limit === null);
+    // Only the Trades page has filters, URL sync, virtual scrolling and the docked details
+    const isAllTrades = props.view === 'all';
+    const isPhone = mediaQuery('(max-width: 640px)');
+    const isWide = mediaQuery('(min-width: 1360px)');
     const filters = useTradeFiltersStore();
     const {
       search: searchQuery,
@@ -272,17 +200,20 @@ export default {
       strategy: strategyFilter,
       startDate,
       endDate,
-      sortColumn,
-      sortDirection,
     } = storeToRefs(filters);
-    filters.applyQuery(route.query);
+    const { sortColumn, sortDirection } = isAllTrades
+      ? storeToRefs(filters)
+      : { sortColumn: ref('entry_timestamp'), sortDirection: ref('desc') };
 
-    watch(() => route.query, (query) => filters.applyQuery(query), { deep: true });
+    if (isAllTrades) {
+      filters.applyQuery(route.query);
+      watch(() => route.query, (query) => filters.applyQuery(query), { deep: true });
+    }
 
     watch(
       [searchQuery, statusFilter, symbolFilter, strategyFilter, startDate, endDate, sortColumn, sortDirection],
       () => {
-        if (props.limit) return;
+        if (!isAllTrades) return;
         const query = {};
         if (searchQuery.value) query.search = searchQuery.value;
         if (statusFilter.value) query.status = statusFilter.value;
@@ -295,7 +226,9 @@ export default {
         router.replace({ path: route.path, query });
       }
     );
-    const selectedTrade = ref(null);
+    // Kept as an id, so the details follow edits and vanish with a deleted trade
+    const selectedId = ref(null);
+    const selectedTrade = computed(() => props.trades.find((t) => t.id === selectedId.value) ?? null);
     const editingTrade = ref(null);
     const copyingTrade = ref(null);
 
@@ -314,64 +247,67 @@ export default {
         ? calculateTradePnLPercentage(trade)
         : null;
 
+    const getMargin = (trade) =>
+      journal.activeCollection === TRADE_COLLECTION ? trade.margin_used : trade.total_premium_collected;
+
+    const sortValue = (trade) => {
+      const column = sortColumn.value;
+      if (column === 'pnl') return trade.status === 'OPEN' ? null : getTradePnL(trade);
+      if (column === 'pnl_percentage') return getPnLPercent(trade);
+      if (column === 'margin_used') return getMargin(trade);
+      const value = trade[column];
+      if (!value || !column.includes('timestamp')) return value;
+      return value.toDate?.() || new Date(value);
+    };
+
     // Filter trades
     const filteredTrades = computed(() => {
       let result = [...props.trades];
 
-      // Search filter
-      if (searchQuery.value) {
-        const query = searchQuery.value.toLowerCase();
-        result = result.filter(
-          (t) =>
-            t.symbol?.toLowerCase().includes(query) ||
-            t.strategy_name?.toLowerCase().includes(query)
-        );
-      }
+      if (isAllTrades) {
+        // Search filter
+        if (searchQuery.value) {
+          const query = searchQuery.value.toLowerCase();
+          result = result.filter(
+            (t) =>
+              t.symbol?.toLowerCase().includes(query) ||
+              t.strategy_name?.toLowerCase().includes(query)
+          );
+        }
 
-      // Status filter
-      if (statusFilter.value) {
-        result = result.filter((t) => t.status === statusFilter.value);
-      }
+        // Status filter
+        if (statusFilter.value) {
+          result = result.filter((t) => t.status === statusFilter.value);
+        }
 
-      // Symbol filter
-      if (symbolFilter.value) {
-        result = result.filter((t) => t.symbol === symbolFilter.value);
-      }
+        // Symbol filter
+        if (symbolFilter.value) {
+          result = result.filter((t) => t.symbol === symbolFilter.value);
+        }
 
-      // Strategy filter
-      if (strategyFilter.value) {
-        result = result.filter((t) => t.strategy_name === strategyFilter.value);
-      }
+        // Strategy filter
+        if (strategyFilter.value) {
+          result = result.filter((t) => t.strategy_name === strategyFilter.value);
+        }
 
-      // Date range filter: compare IST calendar days as YYYY-MM-DD strings
-      if (startDate.value || endDate.value) {
-        result = result.filter((t) => {
-          const date = getTradeDate(t);
-          if (!date) return false;
-          const { key } = istParts(date);
-          return (!startDate.value || key >= startDate.value) && (!endDate.value || key <= endDate.value);
-        });
+        // Date range filter: compare IST calendar days as YYYY-MM-DD strings
+        if (startDate.value || endDate.value) {
+          result = result.filter((t) => {
+            const date = getTradeDate(t);
+            if (!date) return false;
+            const { key } = istParts(date);
+            return (!startDate.value || key >= startDate.value) && (!endDate.value || key <= endDate.value);
+          });
+        }
       }
 
       // Sort
       result.sort((a, b) => {
-        let aVal = a[sortColumn.value];
-        let bVal = b[sortColumn.value];
-
-        // Sort by the displayed value, not the stored field
-        if (sortColumn.value === 'pnl_percentage') {
-          aVal = getPnLPercent(a);
-          bVal = getPnLPercent(b);
-        }
-
-        // Handle timestamps
-        if (sortColumn.value.includes('timestamp')) {
-          aVal = aVal?.toDate?.() || new Date(aVal);
-          bVal = bVal?.toDate?.() || new Date(bVal);
-        }
+        const aVal = sortValue(a);
+        const bVal = sortValue(b);
 
         // Handle null/undefined
-        if (aVal == null) return 1;
+        if (aVal == null) return bVal == null ? 0 : 1;
         if (bVal == null) return -1;
 
         if (sortDirection.value === 'asc') {
@@ -384,18 +320,11 @@ export default {
       return result;
     });
 
-    // Apply limit if specified
-    const displayedTrades = computed(() => {
-      if (props.limit) {
-        return filteredTrades.value.slice(0, props.limit);
-      }
-      return filteredTrades.value;
-    });
+    const displayedTrades = computed(() => filteredTrades.value.slice(0, props.limit));
 
     const hasActiveFilters = computed(() => {
       return !!(
         searchQuery.value ||
-        statusFilter.value ||
         symbolFilter.value ||
         strategyFilter.value ||
         startDate.value ||
@@ -416,17 +345,32 @@ export default {
       filters.clear();
     };
 
-    const getPnLClass = (pnl) => {
-      if (!pnl) return 'neutral';
-      return pnl > 0 ? 'profit' : 'loss';
-    };
+    const columns = computed(() => {
+      const labels = {
+        symbol: 'Symbol',
+        entry: 'Entry',
+        side: 'Side',
+        entry_timestamp: props.view === 'open' ? 'Opened' : 'Entry date',
+        pnl: 'PnL',
+        pnl_percentage: 'PnL %',
+        r_multiple: 'R',
+        days_held: 'Days',
+        margin_used: journal.activeCollection === TRADE_COLLECTION ? 'Margin' : 'Premium',
+        status: 'Status',
+      };
+      return VIEWS[props.view].map((key) => ({
+        key,
+        label: labels[key],
+        numeric: RIGHT_ALIGNED.includes(key),
+        sortable: !UNSORTED.includes(key),
+      }));
+    });
 
-    // Returns the correct total PnL for display (sums all exit events)
-    const getDisplayPnL = (trade) => getTradePnL(trade);
-
-    const selectTrade = (trade) => {
-      selectedTrade.value = trade;
-    };
+    // Options have neither, so the second line falls back to the margin or premium
+    const phoneNote = (trade) =>
+      [getPnLPercent(trade) != null && formatPercentage(getPnLPercent(trade)), trade.r_multiple != null && formatR(trade)]
+        .filter(Boolean).join(', ') || formatCurrency(getMargin(trade));
+    const formatR = (trade) => (trade.r_multiple != null ? `${trade.r_multiple.toFixed(2)}R` : '–');
 
     // Determine display status — detects milestone exits from events array
     const getStatusDisplay = (trade) => {
@@ -435,21 +379,21 @@ export default {
         const exitEvents = events.filter(e => !String(e.action || '').includes('ENTRY'));
         const hasMilestone = exitEvents.some(e => String(e.action || '').includes('MILESTONE'));
         const allMilestone = exitEvents.length > 0 && exitEvents.every(e => String(e.action || '').includes('MILESTONE'));
-        if (allMilestone) return { label: 'MILESTONE', cssClass: 'milestone' };
-        if (hasMilestone) return { label: 'MILESTONE+PARTIAL', cssClass: 'milestone' };
+        if (allMilestone) return 'Milestone';
+        if (hasMilestone) return 'Milestone + partial';
       }
-      return { label: trade.status, cssClass: trade.status.toLowerCase() };
+      return { OPEN: 'Open', PARTIAL_CLOSED: 'Partial', CLOSED: 'Closed' }[trade.status] ?? trade.status;
     };
 
     // Virtual Scrolling state and setup
     const containerRef = ref(null);
     const scrollTop = ref(0);
     const containerHeight = ref(600);
-    const rowHeight = 53; // Estimated height for a single table row (padding + text + borders)
+    const rowHeight = computed(() => (isPhone.value ? PHONE_ROW_HEIGHT : ROW_HEIGHT));
     let resizeObserver = null;
 
     const handleScroll = (event) => {
-      if (props.limit) return;
+      if (!isAllTrades) return;
       scrollTop.value = event.target.scrollTop;
     };
 
@@ -476,76 +420,80 @@ export default {
     const totalItems = computed(() => displayedTrades.value.length);
 
     const startIndex = computed(() => {
-      if (props.limit) return 0;
+      if (!isAllTrades) return 0;
       // Subtract buffer of 10 rows for smooth scrolling
-      return Math.max(0, Math.floor(scrollTop.value / rowHeight) - 10);
+      return Math.max(0, Math.floor(scrollTop.value / rowHeight.value) - 10);
     });
 
     const endIndex = computed(() => {
-      if (props.limit) return totalItems.value;
+      if (!isAllTrades) return totalItems.value;
       // Add buffer of 10 rows
-      return Math.min(totalItems.value, Math.ceil((scrollTop.value + containerHeight.value) / rowHeight) + 10);
+      return Math.min(totalItems.value, Math.ceil((scrollTop.value + containerHeight.value) / rowHeight.value) + 10);
     });
 
     const visibleTrades = computed(() => {
-      if (props.limit) return displayedTrades.value;
+      if (!isAllTrades) return displayedTrades.value;
       return displayedTrades.value.slice(startIndex.value, endIndex.value);
     });
 
     const paddingTop = computed(() => {
-      if (props.limit) return 0;
-      return startIndex.value * rowHeight;
+      if (!isAllTrades) return 0;
+      return startIndex.value * rowHeight.value;
     });
 
     const paddingBottom = computed(() => {
-      if (props.limit) return 0;
-      return (totalItems.value - endIndex.value) * rowHeight;
+      if (!isAllTrades) return 0;
+      return (totalItems.value - endIndex.value) * rowHeight.value;
+    });
+
+    const filterKey = () => [searchQuery.value, statusFilter.value, symbolFilter.value, strategyFilter.value, startDate.value, endDate.value];
+    watch(filterKey, () => {
+      if (containerRef.value) containerRef.value.scrollTop = 0;
     });
 
     return {
+      isAllTrades,
+      isPhone,
+      isWide,
+      columns,
       searchQuery,
-      statusFilter,
       symbolFilter,
       strategyFilter,
       startDate,
       endDate,
       sortColumn,
       sortDirection,
+      selectedId,
       selectedTrade,
       uniqueSymbols,
       uniqueStrategies,
       filteredTrades,
-      displayedTrades,
       hasActiveFilters,
       sortBy,
       clearFilters,
-      getPnLClass,
-      getDisplayPnL,
+      getTradePnL,
       getPnLPercent,
-      isAllTrades,
-      selectTrade,
+      getMargin,
       getStatusDisplay,
+      pnlClass,
+      formatR,
+      phoneNote,
       formatCurrency,
+      formatSignedCurrency,
       formatPercentage,
+      formatPosition,
+      formatPrice,
       formatShortDate,
       editingTrade,
+      copyingTrade,
       editTrade(trade) {
         editingTrade.value = trade;
       },
-      onTradeUpdated() {
-        editingTrade.value = null;
-      },
-      copyingTrade,
       copyTrade(trade) {
-        // Deep clone the trade so edits don't affect the original
-        copyingTrade.value = JSON.parse(JSON.stringify(trade));
+        // The form edits its own copy; a JSON clone here would drop the Firestore timestamps
+        copyingTrade.value = trade;
       },
-      onTradeCopied() {
-        copyingTrade.value = null;
-      },
-      journal,
-      TRADE_COLLECTION,
-      // Virtual scroll exports
+      // Virtual scroll
       containerRef,
       handleScroll,
       visibleTrades,
@@ -558,214 +506,153 @@ export default {
 
 <style scoped>
 .trade-list {
-  width: 100%;
-}
-
-.filters-section {
-  background: var(--color-bg-tertiary);
-  padding: var(--spacing-xl);
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--glass-border);
-}
-
-.filters-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--spacing-lg);
+}
+
+.trade-list.docked {
+  grid-template-columns: minmax(0, 1fr) 340px;
+}
+
+.filters {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  align-items: end;
   gap: var(--spacing-md);
 }
 
-.date-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--spacing-md);
-}
-
-.date-filter-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-xs);
-}
-
-.date-label {
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.date-input {
-  cursor: pointer;
-}
-
-.table-container {
+.rows {
   overflow-x: auto;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--glass-border);
 }
 
-.table-container.virtual-scroll {
-  max-height: 600px;
+.rows.panel {
+  display: block;
+  padding: 0 var(--spacing-md);
+}
+
+.virtual-scroll {
+  max-height: max(420px, calc(100vh - 250px));
   overflow-y: auto;
-  position: relative;
 }
 
-.table-container.virtual-scroll th {
+.virtual-scroll thead th {
   position: sticky;
   top: 0;
-  background: var(--color-bg-tertiary);
   z-index: 2;
-  box-shadow: inset 0 -2px 0 var(--glass-border);
-}
-
-.sortable {
-  cursor: pointer;
-  user-select: none;
-  transition: color var(--transition-fast);
-}
-
-.sortable:hover {
-  color: var(--color-primary);
+  background: var(--color-bg-secondary);
 }
 
 .trade-row {
   cursor: pointer;
-  transition: all var(--transition-base);
-  border-left: 4px solid transparent;
 }
 
-.trade-row.profit {
-  background: var(--color-profit-bg);
-  border-left-color: var(--color-profit);
-}
-.trade-row.profit:hover {
-  background: color-mix(in srgb, var(--color-profit) 20%, transparent);
+.virtual-scroll .trade-row {
+  height: 57px;
 }
 
-.trade-row.loss {
-  background: var(--color-loss-bg);
-  border-left-color: var(--color-loss);
-}
-.trade-row.loss:hover {
-  background: color-mix(in srgb, var(--color-loss) 20%, transparent);
+.virtual-scroll .trade-row > * {
+  padding-block: 8px;
 }
 
-.trade-row.neutral:hover {
-  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
+.trade-row:hover > * {
+  background: color-mix(in srgb, var(--color-high) 45%, transparent);
 }
 
-.empty-state {
-  padding: var(--spacing-2xl);
-  text-align: center;
-  color: var(--color-text-muted);
+.trade-row.selected > * {
+  background: var(--color-high);
 }
 
-/* Modal Styles */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.8);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1000;
-  padding: var(--spacing-xl);
-  animation: fadeIn 0.2s ease-out;
+.spacer > td {
+  padding: 0;
+  border: 0;
 }
 
-.modal-content {
-  max-width: 680px;
-  width: 100%;
-  max-height: 90vh;
+.row-btn {
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+}
+
+/* Room for lakh-size rupee amounts beside the side panel and docked details */
+@media (max-width: 1439px) {
+  .virtual-scroll .table th,
+  .virtual-scroll .table td {
+    padding-inline: 5px;
+  }
+}
+
+/* Keep Status clear of Margin */
+.virtual-scroll .table th:last-child,
+.virtual-scroll .table td:last-child {
+  padding-left: 24px;
+}
+
+.details {
+  position: sticky;
+  top: 28px;
+  max-height: calc(100vh - 56px);
   overflow-y: auto;
-  position: relative;
-  animation: slideIn 0.3s ease-out;
 }
 
-@media (max-width: 640px) {
-  .modal-overlay {
-    padding: var(--spacing-md);
-  }
-  .modal-content {
-    max-height: 95vh;
-  }
+.narrow {
+  max-width: 480px;
 }
 
-.modal-close {
-  position: absolute;
-  top: var(--spacing-md);
-  right: var(--spacing-md);
-  background: var(--color-bg-tertiary);
-  border: 1px solid var(--glass-border);
-  color: var(--color-text-primary);
-  font-size: 2rem;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+.in-modal {
+  padding: var(--spacing-xl);
+}
+
+.phone-list {
+  list-style: none;
+}
+
+.phone-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--transition-base);
-  z-index: 10;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  width: 100%;
+  height: 66px;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  background: transparent;
+  text-align: left;
 }
 
-.modal-close:hover {
-  background: var(--color-surface-hover);
-  transform: rotate(90deg);
-}
-
-.btn-icon {
-  background: var(--color-bg-tertiary);
-  border: 1px solid var(--glass-border);
-  color: var(--color-text-primary);
-  width: 32px;
-  height: 32px;
-  border-radius: var(--radius-md);
+.phone-row > span {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--transition-base);
-  font-size: 1rem;
-}
-
-.btn-icon:hover {
-  background: var(--color-surface-hover);
-  border-color: var(--color-primary);
-  transform: scale(1.1);
-}
-
-.btn-icon.danger {
-  color: var(--color-loss, var(--color-loss));
-}
-
-.btn-icon.danger:hover {
-  background: var(--color-loss-bg, color-mix(in srgb, var(--color-loss) 10%, transparent));
-  border-color: var(--color-loss, var(--color-loss));
-}
-
-.actions-cell {
-  display: flex;
-  gap: 8px;
-}
-
-.tight-col {
-  width: 1%;
+  flex-direction: column;
+  min-width: 0;
   white-space: nowrap;
 }
 
-@media (max-width: 768px) {
-  .table-container {
-    font-size: var(--font-size-xs);
+.phone-row strong {
+  font-weight: 600;
+}
+
+.end {
+  align-items: flex-end;
+}
+
+@media (max-width: 640px) {
+  .filters {
+    grid-template-columns: 1fr 1fr;
   }
 
-  .table th,
-  .table td {
-    padding: var(--spacing-sm);
+  .search,
+  .filters .btn {
+    grid-column: 1 / -1;
+  }
+
+  .narrow {
+    max-width: none;
+  }
+
+  .virtual-scroll {
+    max-height: max(400px, calc(100dvh - 160px));
   }
 }
 </style>

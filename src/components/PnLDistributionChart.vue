@@ -1,26 +1,17 @@
 <template>
-  <div class="pnl-distribution-chart">
-    <canvas
-      v-show="hasDistributionData"
-      ref="chartCanvas"
-      role="img"
-      aria-label="Histogram of return on margin per trade"
-    ></canvas>
-    <p v-if="outlierNote" class="chart-note">Counted in the end bars: {{ outlierNote }}</p>
-    <div v-if="!hasDistributionData" class="empty-chart-state">
-      No return percentage data available
+  <div>
+    <div v-show="hasDistributionData" class="chart histogram">
+      <canvas ref="canvas" role="img" aria-label="Histogram of return on margin per trade"></canvas>
     </div>
+    <p v-if="outlierNote" class="small">Counted in the end bars: {{ outlierNote }}</p>
+    <p v-if="!hasDistributionData" class="empty-state">No closed trades with a margin this year</p>
   </div>
 </template>
 
 <script>
-import { chartTheme } from '../utils/chartTheme';
+import { barLabels, tooltip, useChart } from '../utils/chartKit';
 import { buildHistogram, calculateTradePnLPercentage } from '../utils/calculations';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { Chart, registerables } from 'chart.js';
-
-Chart.register(...registerables);
-Chart.defaults.locale = 'en-IN';
+import { computed, ref } from 'vue';
 
 const markerPlugin = {
   id: 'pnlDistributionMarkers',
@@ -34,19 +25,19 @@ const markerPlugin = {
       if (marker.value < xScale.min || marker.value > xScale.max) return;
 
       const x = xScale.getPixelForValue(marker.value);
-      const y = chartArea.bottom - 8;
+      const y = chartArea.top - 26; // above the bars and their counts
 
       ctx.save();
       ctx.beginPath();
-      ctx.setLineDash([8, 6]);
-      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.5;
       ctx.strokeStyle = marker.color;
-      ctx.moveTo(x, chartArea.top);
+      ctx.moveTo(x, chartArea.top - 18);
       ctx.lineTo(x, chartArea.bottom);
       ctx.stroke();
 
       ctx.setLineDash([]);
-      ctx.font = '600 11px Inter, sans-serif';
+      ctx.font = '600 12px Archivo, sans-serif';
       ctx.textBaseline = 'middle';
       const textWidth = ctx.measureText(marker.label).width;
       const paddingX = 5;
@@ -63,8 +54,6 @@ const markerPlugin = {
   },
 };
 
-Chart.register(markerPlugin);
-
 const formatPercent = (value) => `${value.toFixed(Math.abs(value) >= 10 ? 0 : 1)}%`;
 
 export default {
@@ -76,8 +65,7 @@ export default {
     },
   },
   setup(props) {
-    const chartCanvas = ref(null);
-    let chartInstance = null;
+    const canvas = ref(null);
 
     // Return on margin, the same figure the trade cards show (not the stored pnl_percentage)
     const returns = computed(() =>
@@ -105,185 +93,63 @@ export default {
       ].filter(Boolean).join(', ');
     });
 
-    const createChart = () => {
-      if (!chartCanvas.value) return;
-
-      if (chartInstance) {
-        chartInstance.destroy();
-        chartInstance = null;
-      }
-
-      if (!hasDistributionData.value) return;
-
-      const chartData = distribution.value;
-      const t = chartTheme();
-      const profitColor = t.profit;
-      const lossColor = t.loss;
-      const textColor = t.text;
-      const gridColor = t.grid;
-      const cardBg = t.surface;
-
+    useChart(canvas, () => props.trades, (t) => {
+      if (!hasDistributionData.value) return null;
+      const { bins, min, max, binSize, avgLoss, avgProfit } = distribution.value;
       const markers = [
-        chartData.avgLoss !== null
-          ? {
-              value: chartData.avgLoss,
-              label: `Avg loss ${formatPercent(chartData.avgLoss)}`,
-              color: lossColor,
-              backgroundColor: cardBg,
-              align: 'right',
-            }
-          : null,
-        chartData.avgProfit !== null
-          ? {
-              value: chartData.avgProfit,
-              label: `Avg profit ${formatPercent(chartData.avgProfit)}`,
-              color: profitColor,
-              backgroundColor: cardBg,
-              align: 'left',
-            }
-          : null,
-      ].filter(Boolean);
+        { value: avgLoss, label: `Average loss ${formatPercent(avgLoss ?? 0)}`, color: t.loss, align: 'right' },
+        { value: avgProfit, label: `Average win ${formatPercent(avgProfit ?? 0)}`, color: t.profit, align: 'left' },
+      ]
+        .filter((marker) => marker.value !== null)
+        .map((marker) => ({ ...marker, backgroundColor: t.surface }));
 
-      chartInstance = new Chart(chartCanvas.value.getContext('2d'), {
+      return {
         type: 'bar',
         data: {
-          datasets: [
-            {
-              label: 'Number of trades',
-              data: chartData.bins.map((bin) => ({
-                x: (bin.start + bin.end) / 2,
-                y: bin.count,
-                start: bin.start,
-                end: bin.end,
-              })),
-              backgroundColor: chartData.bins.map((bin) =>
-                bin.end <= 0 ? lossColor : profitColor
-              ),
-              borderColor: chartData.bins.map((bin) =>
-                bin.end <= 0 ? lossColor : profitColor
-              ),
-              borderWidth: 1,
-              borderRadius: 2,
-              barPercentage: 0.86,
-              categoryPercentage: 0.9,
-            },
-          ],
+          datasets: [{
+            data: bins.map((bin) => ({ ...bin, x: (bin.start + bin.end) / 2, y: bin.count })),
+            backgroundColor: bins.map((bin) => (bin.end <= 0 ? t.loss : t.profit)),
+            borderRadius: 2,
+            barPercentage: 0.94,
+            categoryPercentage: 0.94,
+          }],
         },
         options: {
-          responsive: true,
-          maintainAspectRatio: true,
-          aspectRatio: 2.25,
           parsing: false,
+          layout: { padding: { top: 42 } },
           plugins: {
-            legend: {
-              display: false,
-            },
-            pnlDistributionMarkers: {
-              markers,
-            },
-            tooltip: {
-              backgroundColor: t.surface,
-              titleColor: t.title,
-              bodyColor: t.text,
-              borderColor: t.grid,
-              borderWidth: 1,
-              padding: 12,
-              displayColors: false,
+            pnlDistributionMarkers: { markers },
+            tooltip: tooltip(t, {
               callbacks: {
-                title: (items) => {
-                  const raw = items[0]?.raw;
-                  if (!raw) return '';
-                  return `${formatPercent(raw.start)} to ${formatPercent(raw.end)}`;
-                },
-                label: (context) => `${context.raw.y} trades`,
+                title: ([item]) => (item ? `${formatPercent(item.raw.start)} to ${formatPercent(item.raw.end)}` : ''),
+                label: ({ raw }) => `${raw.count} trade${raw.count === 1 ? '' : 's'}`,
               },
-            },
+            }),
           },
           scales: {
             x: {
               type: 'linear',
-              min: chartData.min,
-              max: chartData.max,
+              min,
+              max,
               offset: false,
-              title: {
-                display: true,
-                text: 'Return %',
-                color: textColor,
-                font: {
-                  size: 13,
-                  weight: '600',
-                },
-              },
-              grid: {
-                color: gridColor,
-                drawBorder: false,
-              },
-              ticks: {
-                color: textColor,
-                stepSize: chartData.binSize,
-                callback: (value) => formatPercent(value),
-                maxRotation: 0,
-              },
+              grid: { display: false },
+              border: { color: t.grid },
+              ticks: { color: t.muted, stepSize: binSize, callback: formatPercent, maxRotation: 0, autoSkipPadding: 12 },
             },
-            y: {
-              beginAtZero: true,
-              title: {
-                display: true,
-                text: 'Number of trades',
-                color: textColor,
-                font: {
-                  size: 13,
-                  weight: '600',
-                },
-              },
-              grid: {
-                color: gridColor,
-                drawBorder: false,
-              },
-              ticks: {
-                color: textColor,
-                precision: 0,
-              },
-            },
+            y: { display: false, beginAtZero: true },
           },
         },
-      });
-    };
-
-    onMounted(createChart);
-    watch(() => props.trades, createChart, { deep: true });
-    onBeforeUnmount(() => {
-      if (chartInstance) chartInstance.destroy();
+        plugins: [markerPlugin, barLabels(t)],
+      };
     });
 
-    return {
-      chartCanvas,
-      hasDistributionData,
-      outlierNote,
-    };
+    return { canvas, hasDistributionData, outlierNote };
   },
 };
 </script>
 
 <style scoped>
-.chart-note {
-  margin: var(--spacing-sm) 0 0;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-tertiary);
-}
-
-.pnl-distribution-chart {
-  position: relative;
-  width: 100%;
-  min-height: 320px;
-}
-
-.empty-chart-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 320px;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
+.histogram {
+  height: 270px;
 }
 </style>

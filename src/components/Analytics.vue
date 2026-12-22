@@ -1,243 +1,124 @@
 <template>
-  <div class="analytics fade-in">
-    <!-- Header -->
-    <div class="page-header">
+  <div class="page">
+    <header class="page-header">
       <div>
         <h1>Analytics</h1>
-        <p>{{ profileMode === 'PAPER' ? 'Paper' : 'Live' }} account · {{ selectedYear }}</p>
+        <p>{{ profileMode === 'PAPER' ? 'Paper' : 'Live' }} account, {{ selectedYear }}</p>
       </div>
+      <label class="field">
+        Year
+        <select v-model="selectedYear" class="select">
+          <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
+        </select>
+      </label>
+    </header>
 
-      <div class="page-actions">
-        <div class="segmented" role="tablist">
-          <button 
-            v-for="tab in subTabs" 
-            :key="tab.id"
-            @click="activeSubTab = tab.id"
-            :class="{ active: activeSubTab === tab.id }"
-            role="tab"
-            :aria-selected="activeSubTab === tab.id"
-          >
-            {{ tab.label }}
-          </button>
-        </div>
-        <label class="field-inline" for="analyticsYearFilter">
-          Year
-          <select v-model="selectedYear" id="analyticsYearFilter" class="select">
-            <option v-for="year in years" :key="year" :value="year">
-              {{ year }}
-            </option>
-          </select>
-        </label>
-      </div>
+    <div class="tabs" role="group" aria-label="Analytics sections">
+      <button
+        v-for="tab in subTabs"
+        :key="tab.id"
+        type="button"
+        class="tab"
+        :aria-pressed="activeSubTab === tab.id"
+        @click="activeSubTab = tab.id"
+      >
+        {{ tab.label }}
+      </button>
     </div>
 
-    <!-- Tab Content -->
-    <div class="tab-content">
-      <!-- PERFORMANCE TAB -->
-      <div v-if="activeSubTab === 'performance'" class="fade-in">
-        <div class="grid grid-cols-3 gap-sm mb-lg">
-          <StatsCard
-            label="Win Rate"
-            :value="formatPercentage(winRate)"
-            subtitle="Percentage of profitable trades"
-          />
-          <StatsCard
-            label="Expectancy"
-            :value="formatCurrency(expectancy, '$', 2)"
-            :valueClass="expectancy >= 0 ? 'profit' : 'loss'"
-            subtitle="Average net PnL per trade"
-          />
-          <StatsCard
-            label="Profit Factor"
-            :value="formatRatio(profitFactor)"
-            :valueClass="profitFactor >= 1.5 ? 'profit' : profitFactor >= 1 ? 'neutral' : 'loss'"
-            subtitle="Gross Profit / Gross Loss"
-          />
-          <StatsCard
-            label="Risk/Reward"
-            :value="formatRatio(riskRewardRatio)"
-            :valueClass="riskRewardRatio >= 1.5 ? 'profit' : riskRewardRatio >= 1 ? 'neutral' : 'loss'"
-            subtitle="Avg Win / Avg Loss"
-          />
-          <StatsCard
-            label="Sharpe Ratio"
-            :value="sharpeRatio.toFixed(2)"
-            :valueClass="sharpeRatio >= 1.0 ? 'profit' : sharpeRatio >= 0.5 ? 'neutral' : 'loss'"
-            subtitle="Risk-adjusted return"
-          />
-          <StatsCard
-            label="Max Drawdown"
-            :value="formatCurrency(-drawdown.maxDrawdown, '$', 2)"
-            valueClass="loss"
-            :subtitle="maxDrawdownPeriod"
-          />
-        </div>
+    <template v-if="activeSubTab === 'performance'">
+      <section class="panel stat-grid" aria-label="Summary">
+        <StatsCard v-for="item in summary" :key="item.label" v-bind="item" />
+      </section>
 
-        <div class="glass-card p-lg mb-lg">
-          <h3 class="mb-md">Cumulative PnL</h3>
-          <PnLChart :trades="yearTrades" :showMonthFilter="false" />
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Growth and drawdown</h2>
+            <span class="small">Same dates, so you can see what each fall cost. The % follows trade returns, so deposits don't count.</span>
+          </div>
+          <div v-if="drawdown.maxDrawdownPct !== null" class="segmented" role="group" aria-label="Drawdown unit">
+            <button type="button" :aria-pressed="!showPercent" @click="showPercent = false">{{ currencySymbol() }}</button>
+            <button type="button" :aria-pressed="showPercent" @click="showPercent = true">%</button>
+          </div>
         </div>
-
-        <div class="glass-card p-lg mb-lg">
-          <div class="flex-between mb-md">
-            <h3>Drawdown</h3>
-            <span class="text-xs text-muted">Fall from this year's highest point; % follows trade returns, so deposits don't count</span>
-          </div>
-          <div class="grid grid-cols-4 gap-sm mb-lg">
-            <StatsCard
-              label="Max Drawdown %"
-              :value="formatDrawdownPct(drawdown.maxDrawdownPct)"
-              valueClass="loss"
-              :subtitle="maxPctPeriod"
-            />
-            <StatsCard
-              label="Current Drawdown"
-              :value="formatCurrency(-drawdown.currentDrawdown, '$', 2)"
-              :valueClass="drawdown.currentDrawdown > 0 ? 'loss' : 'profit'"
-              :subtitle="currentDrawdownNote"
-            />
-            <StatsCard
-              label="Longest Drawdown"
-              :value="`${drawdown.longestDays} days`"
-              subtitle="Longest wait for a new high"
-            />
-            <StatsCard
-              label="Recovery Factor"
-              :value="formatRatio(drawdown.recoveryFactor)"
-              subtitle="Net PnL / Max Drawdown"
-            />
-          </div>
-          <div v-if="drawdown.maxDrawdownPct !== null" class="segmented mb-sm" role="group" aria-label="Drawdown chart unit">
-            <button
-              v-for="unit in [currencySymbol(), '%']"
-              :key="unit"
-              type="button"
-              :class="{ active: (unit === '%') === showPercent }"
-              :aria-pressed="(unit === '%') === showPercent"
-              @click="showPercent = unit === '%'"
-            >
-              {{ unit }}
-            </button>
-          </div>
-          <DrawdownChart :series="drawdown.series" :percent="showPercent && drawdown.maxDrawdownPct !== null" />
+        <PnLChart :trades="closedTrades" below="drawdown" :percent="showPercent && drawdown.maxDrawdownPct !== null" />
+        <div class="stat-grid divided">
+          <StatsCard v-for="item in drawdownStats" :key="item.label" compact v-bind="item" />
         </div>
+      </section>
 
-        <div class="glass-card p-lg mb-lg">
-          <h3 class="mb-md">Long vs Short</h3>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Monthly returns</h2>
+          <span class="small">PnL as a share of the most margin in use that month, all years</span>
+        </div>
+        <MonthlyReturnsHeatmap :trades="trades" />
+      </section>
+
+      <div class="panel-row">
+        <section class="panel returns">
+          <div class="panel-head">
+            <h2>Return per trade</h2>
+            <span class="small">Share of margin gained or lost</span>
+          </div>
+          <PnLDistributionChart :trades="yearTrades" />
+        </section>
+
+        <section class="panel">
+          <h2>Long and short</h2>
           <div class="table-scroll">
             <table class="table">
               <thead>
                 <tr>
-                  <th>Side</th>
-                  <th>Trades</th>
-                  <th>Win Rate</th>
-                  <th>Expectancy</th>
-                  <th>Profit Factor</th>
-                  <th>Net PnL</th>
+                  <th scope="col">Side</th>
+                  <th v-for="heading in ['Trades', 'Win rate', 'Expectancy', 'Factor', 'Net PnL']" :key="heading" scope="col" class="num">{{ heading }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="row in sideStats" :key="row.side">
-                  <td>{{ row.side }}</td>
-                  <td>{{ row.count }}</td>
-                  <td>{{ formatPercentage(row.winRate) }}</td>
-                  <td :class="row.expectancy >= 0 ? 'profit' : 'loss'">{{ formatCurrency(row.expectancy, '$', 2) }}</td>
-                  <td>{{ formatRatio(row.profitFactor) }}</td>
-                  <td :class="row.pnl >= 0 ? 'profit' : 'loss'">{{ formatCurrency(row.pnl, '$', 2) }}</td>
+                  <th scope="row">{{ row.side }}</th>
+                  <td class="num">{{ row.count }}</td>
+                  <td class="num">{{ formatPercentage(row.winRate, 1) }}</td>
+                  <td class="num" :class="pnlClass(row.expectancy)">{{ formatCurrency(row.expectancy) }}</td>
+                  <td class="num">{{ formatRatio(row.profitFactor) }}</td>
+                  <td class="num" :class="pnlClass(row.pnl)">{{ formatCurrency(row.pnl) }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
-        </div>
+        </section>
+      </div>
+    </template>
 
-        <div class="glass-card p-lg mb-lg">
-          <h3 class="mb-md">Monthly Returns (all years)</h3>
-          <MonthlyReturnsHeatmap :trades="trades" />
-        </div>
+    <template v-else-if="activeSubTab === 'symbols'">
+      <SymbolEquityCurve :trades="closedTrades" />
+      <SymbolPerformanceTable :trades="closedTrades" />
+    </template>
 
-        <div class="glass-card p-lg mb-lg">
-          <h3 class="mb-md">Return per Trade Distribution</h3>
-          <PnLDistributionChart :trades="yearTrades" />
-        </div>
+    <template v-else>
+      <TimeAnalysis :trades="closedTrades" />
+
+      <div class="panel-row">
+        <StreakChart :trades="closedTrades" />
+        <MaeMfeChart :trades="closedTrades" />
       </div>
 
-      <!-- SYMBOLS TAB -->
-      <div v-if="activeSubTab === 'symbols'" class="fade-in">
-        <div class="glass-card p-lg mb-lg">
-          <h3 class="mb-md">Symbol Analysis</h3>
-          <SymbolPerformanceTable :trades="yearTrades" />
-        </div>
-
-        <div class="glass-card p-lg mb-lg">
-          <h3 class="mb-md">PnL Equity Curve by Symbol</h3>
-          <SymbolEquityCurve :trades="yearTrades" />
-        </div>
-      </div>
-
-      <!-- BEHAVIOUR & COSTS TAB -->
-      <div v-if="activeSubTab === 'behaviour'" class="fade-in">
-        <div class="glass-card p-lg mb-lg">
-          <div class="flex-between mb-md">
-            <h3>Streak Distribution</h3>
-            <span class="text-xs text-muted">Frequency of consecutive wins vs. losses</span>
+      <section class="panel">
+        <h2>Fees</h2>
+        <div class="fees">
+          <div class="fee-stats">
+            <StatsCard v-for="item in feeStats" :key="item.label" v-bind="item" />
           </div>
-          <StreakChart :trades="yearTrades" />
-        </div>
-
-        <div class="glass-card p-lg mb-lg">
-          <div class="flex-between mb-md">
-            <h3>Time-Based Performance</h3>
-            <span class="text-xs text-muted">By when trades closed</span>
-          </div>
-          <TimeAnalysis :trades="yearTrades" />
-        </div>
-
-        <div class="glass-card p-lg mb-lg">
-          <h3 class="mb-md">MAE / MFE</h3>
-          <MaeMfeChart :trades="yearTrades" />
-        </div>
-
-        <div class="grid grid-cols-3 gap-sm mb-lg">
-          <StatsCard
-            label="Total Fees"
-            :value="formatCurrency(totalFees, '$', 2)"
-            valueClass="loss"
-            subtitle="Total cost of trading"
-          />
-          <StatsCard
-            label="Avg Fee / Trade"
-            :value="formatCurrency(avgFeePerTrade, '$', 2)"
-            valueClass="neutral"
-            subtitle="Mean fee per execution"
-          />
-          <StatsCard
-            label="Fee / Gross PnL"
-            :value="feeToPnLRatio !== null ? formatPercentage(feeToPnLRatio) : 'N/A'"
-            :valueClass="feeToPnLRatio !== null && feeToPnLRatio > 10 ? 'loss' : 'profit'"
-            subtitle="Cost of doing business"
-          />
-        </div>
-
-        <div class="glass-card p-lg mb-lg">
-          <h3 class="mb-md">Fees by Date</h3>
           <FeesChart :trades="closedTrades" />
         </div>
+      </section>
 
-        <div class="grid grid-cols-2 gap-lg mb-lg">
-          <div class="glass-card p-lg">
-            <h3 class="mb-md">Best trade</h3>
-            <TradeCard v-if="bestTrade" :trade="bestTrade" compact />
-            <p v-else class="text-muted">No closed trades yet</p>
-          </div>
-
-          <div class="glass-card p-lg">
-            <h3 class="mb-md">Worst trade</h3>
-            <TradeCard v-if="worstTrade" :trade="worstTrade" compact />
-            <p v-else class="text-muted">No closed trades yet</p>
-          </div>
-        </div>
+      <div v-if="bestTrade" class="panel-row">
+        <section class="panel"><TradeCard :trade="bestTrade" title="Best trade" compact /></section>
+        <section class="panel"><TradeCard :trade="worstTrade" title="Worst trade" compact /></section>
       </div>
-    </div>
+    </template>
   </div>
 </template>
 
@@ -249,16 +130,16 @@ const PnLChart = defineAsyncComponent(() => import('./PnLChart.vue'));
 const PnLDistributionChart = defineAsyncComponent(() => import('./PnLDistributionChart.vue'));
 const MaeMfeChart = defineAsyncComponent(() => import('./MaeMfeChart.vue'));
 const StreakChart = defineAsyncComponent(() => import('./StreakChart.vue'));
-const SymbolPerformanceTable = defineAsyncComponent(() => import('./SymbolPerformanceTable.vue'));
+import SymbolPerformanceTable from './SymbolPerformanceTable.vue';
 const SymbolEquityCurve = defineAsyncComponent(() => import('./SymbolEquityCurve.vue'));
-const MonthlyReturnsHeatmap = defineAsyncComponent(() => import('./MonthlyReturnsHeatmap.vue'));
+import MonthlyReturnsHeatmap from './MonthlyReturnsHeatmap.vue';
 const TimeAnalysis = defineAsyncComponent(() => import('./TimeAnalysis.vue'));
 const FeesChart = defineAsyncComponent(() => import('./FeesChart.vue'));
-const DrawdownChart = defineAsyncComponent(() => import('./DrawdownChart.vue'));
 import {
   getBestTrade,
   getWorstTrade,
   calculateDrawdown,
+  calculateTotalPnL,
   calculateWinRate,
   calculateRiskRewardRatio,
   calculateProfitFactor,
@@ -273,7 +154,7 @@ import {
   calculateSideStats,
 } from '../utils/calculations';
 
-import { currencySymbol, formatCurrency, formatPercentage, formatRatio, formatShortDate, formatDrawdownPct } from '../utils/formatters';
+import { currencySymbol, formatCurrency, formatPercentage, formatRatio, formatShortDate, formatDrawdownPct, pnlClass } from '../utils/formatters';
 
 export default {
   name: 'Analytics',
@@ -289,7 +170,6 @@ export default {
     MonthlyReturnsHeatmap,
     TimeAnalysis,
     FeesChart,
-    DrawdownChart,
   },
   props: {
     trades: {
@@ -306,7 +186,7 @@ export default {
     const subTabs = [
       { id: 'performance', label: 'Performance' },
       { id: 'symbols', label: 'Symbols' },
-      { id: 'behaviour', label: 'Behaviour & Costs' },
+      { id: 'behaviour', label: 'Behaviour and costs' },
     ];
 
     // Follows the newest year with trades until the user picks one
@@ -332,40 +212,62 @@ export default {
 
     // Risk metrics
     const drawdown = computed(() => calculateDrawdown(closedTrades.value));
-    const maxDrawdownPeriod = computed(() => {
-      const { peakDate, troughDate, recoveryDate } = drawdown.value;
-      if (!peakDate) return 'No drawdown yet';
-      const pct = drawdown.value.maxDrawdownAmountPct;
-      const share = pct === null ? '' : `${formatDrawdownPct(pct)} · `;
-      const recovery = recoveryDate ? `recovered ${day(recoveryDate)}` : 'not recovered';
-      return `${share}${day(peakDate)} to ${day(troughDate)}, ${recovery}`;
-    });
     const day = (date) => formatShortDate(date).slice(0, 6);
-    const maxPctPeriod = computed(() => {
-      const { maxDrawdownPct, maxPctPeakDate, maxPctTroughDate } = drawdown.value;
-      if (maxDrawdownPct === null) return 'No account balance recorded';
-      return maxPctPeakDate ? `${day(maxPctPeakDate)} to ${day(maxPctTroughDate)}` : 'No drawdown yet';
-    });
-    const currentDrawdownNote = computed(() => {
-      const { currentDrawdown, currentDrawdownPct } = drawdown.value;
-      if (currentDrawdown === 0) return 'At a new high';
-      return currentDrawdownPct === null
-        ? 'Below the last peak'
-        : `${formatDrawdownPct(currentDrawdownPct)} below the last peak`;
+    const drawdownStats = computed(() => {
+      const d = drawdown.value;
+      const share = d.maxDrawdownAmountPct === null ? '' : `${formatDrawdownPct(d.maxDrawdownAmountPct)}, `;
+      return [
+        {
+          label: 'Max drawdown',
+          value: formatCurrency(-d.maxDrawdown),
+          valueClass: pnlClass(-d.maxDrawdown),
+          subtitle: d.peakDate
+            ? `${share}${day(d.peakDate)} to ${day(d.troughDate)}, ${d.recoveryDate ? `recovered ${day(d.recoveryDate)}` : 'not recovered'}`
+            : 'No drawdown yet',
+        },
+        {
+          label: 'Worst in %',
+          value: formatDrawdownPct(d.maxDrawdownPct),
+          valueClass: d.maxDrawdownPct ? 'loss' : '',
+          subtitle: d.maxDrawdownPct === null
+            ? 'No account balance recorded'
+            : d.maxPctPeakDate ? `${day(d.maxPctPeakDate)} to ${day(d.maxPctTroughDate)}` : 'No drawdown yet',
+        },
+        {
+          label: 'Current drawdown',
+          value: formatCurrency(-d.currentDrawdown),
+          valueClass: pnlClass(-d.currentDrawdown),
+          subtitle: d.currentDrawdown === 0
+            ? 'At a new high'
+            : d.currentDrawdownPct === null ? 'Below the last high' : `${formatDrawdownPct(d.currentDrawdownPct)} of balance`,
+        },
+        { label: 'Longest drawdown', value: `${d.longestDays} days`, subtitle: 'Wait for a new high' },
+        { label: 'Recovery factor', value: formatRatio(d.recoveryFactor), subtitle: 'Net PnL / max drawdown' },
+      ];
     });
     const showPercent = ref(false);
-    const expectancy = computed(() => calculateExpectancy(closedTrades.value));
     const sideStats = computed(() => calculateSideStats(closedTrades.value));
 
-    // Performance Ratios
-    const winRate = computed(() => calculateWinRate(closedTrades.value));
-    const riskRewardRatio = computed(() => calculateRiskRewardRatio(closedTrades.value));
-    const profitFactor = computed(() => calculateProfitFactor(closedTrades.value));
-    const sharpeRatio = computed(() => calculateSharpeRatio(closedTrades.value));
-
-    const totalFees = computed(() => calculateTotalFees(closedTrades.value));
-    const avgFeePerTrade = computed(() => calculateAverageFeePerTrade(closedTrades.value));
-    const feeToPnLRatio = computed(() => calculateFeeToPnLRatio(closedTrades.value));
+    const summary = computed(() => {
+      const closed = closedTrades.value;
+      const net = calculateTotalPnL(closed);
+      return [
+        { label: 'Net PnL', value: formatCurrency(net), valueClass: pnlClass(net) },
+        { label: 'Win rate', value: formatPercentage(calculateWinRate(closed), 1) },
+        { label: 'Expectancy', value: formatCurrency(calculateExpectancy(closed)), subtitle: 'Average per trade' },
+        { label: 'Profit factor', value: formatRatio(calculateProfitFactor(closed)), subtitle: 'Profit / loss' },
+        { label: 'Risk / reward', value: formatRatio(calculateRiskRewardRatio(closed)), subtitle: 'Average win / loss' },
+        { label: 'Sharpe ratio', value: calculateSharpeRatio(closed).toFixed(2) },
+      ];
+    });
+    const feeStats = computed(() => {
+      const share = calculateFeeToPnLRatio(closedTrades.value);
+      return [
+        { label: 'Total', value: formatCurrency(-calculateTotalFees(closedTrades.value)) },
+        { label: 'Average per trade', value: formatCurrency(-calculateAverageFeePerTrade(closedTrades.value)) },
+        { label: 'Share of gross PnL', value: share === null ? '—' : formatPercentage(share, 1) },
+      ];
+    });
 
     return {
       activeSubTab,
@@ -377,45 +279,60 @@ export default {
       bestTrade,
       worstTrade,
       drawdown,
-      maxDrawdownPeriod,
-      maxPctPeriod,
-      currentDrawdownNote,
+      drawdownStats,
+      summary,
+      feeStats,
       showPercent,
-      formatDrawdownPct,
-      expectancy,
       sideStats,
-      winRate,
-      riskRewardRatio,
-      profitFactor,
-      sharpeRatio,
-      totalFees,
-      avgFeePerTrade,
-      feeToPnLRatio,
       formatCurrency,
       currencySymbol,
       formatPercentage,
       formatRatio,
+      pnlClass,
     };
   },
 };
 </script>
 
 <style scoped>
-.analytics {
-  padding: var(--spacing-md) 0;
+.stat-grid.panel {
+  display: grid;
 }
 
-.tab-content {
-  animation: fadeIn 150ms ease-out;
+.divided {
+  padding-top: var(--spacing-lg);
+  border-top: 1px solid var(--color-border);
 }
 
-.table-scroll {
-  overflow-x: auto;
+.returns {
+  flex: 3 1 min(460px, 100%);
 }
 
-p.text-muted {
-  color: var(--color-text-muted);
-  text-align: center;
-  padding: var(--spacing-xl);
+.fees {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xl);
+}
+
+.fees > :last-child {
+  flex: 4 1 min(460px, 100%);
+  width: auto;
+}
+
+.fee-stats {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 18px;
+}
+
+@media (max-width: 640px) {
+  .stat-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .fee-stats {
+    flex: 1 1 100%;
+  }
 }
 </style>

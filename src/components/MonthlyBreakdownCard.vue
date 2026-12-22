@@ -1,139 +1,47 @@
 <template>
-  <div class="monthly-breakdown">
-    <div class="table-container">
-      <table class="breakdown-table">
+  <section class="panel">
+    <h2>Months</h2>
+    <p v-if="!months.length" class="empty-state">No closed trades this year</p>
+    <div v-else class="table-scroll">
+      <table class="table">
         <thead>
           <tr>
-            <th>Month</th>
-            <th>Trades</th>
-            <th>PnL</th>
-            <th>Win Rate</th>
-            <th>Avg PnL</th>
-            <th>R:R</th>
-            <th>Funding</th>
-            <th>Fees</th>
-            <th>W/L</th>
+            <th scope="col">Month</th>
+            <th v-for="heading in ['Trades', 'PnL', 'Win rate', 'Average', 'R:R', 'Funding', 'Fees', 'Won / lost']" :key="heading" scope="col" class="num">
+              {{ heading }}
+            </th>
           </tr>
         </thead>
-        <tbody >
-          <tr v-for="month in data.filter(m => m.tradeCount > 0)" :key="month.month" :class="{ 'month-empty': month.tradeCount === 0 }">
-            <td class="font-medium">{{ month.month }}</td>
-            <td>{{ month.tradeCount }}</td>
-            <td :class="month.pnl >= 0 ? 'profit' : 'loss'">
-              {{ formatCurrency(month.pnl) }}
-            </td>
-            <td>{{ formatPercentage(month.winRate) }}</td>
-            <td :class="month.avgPnL >= 0 ? 'profit' : 'loss'">
-              {{ formatCurrency(month.avgPnL) }}
-            </td>
-            <td>{{ formatRatio(month.rrRatio) }}</td>
-            <td>{{ formatCurrency(month.funding) }}</td>
-            <td>{{ formatCurrency(month.fees) }}</td>
-            <td>
-              <span class="win-count">{{ month.wins }}</span>
-              <span class="separator">/</span>
-              <span class="loss-count">{{ month.losses }}</span>
-            </td>
+        <tbody>
+          <tr v-for="month in months" :key="month.month">
+            <th scope="row">{{ month.month.slice(0, 3) }}</th>
+            <td class="num">{{ month.tradeCount }}</td>
+            <td class="num" :class="pnlClass(month.pnl)">{{ formatCurrency(month.pnl) }}</td>
+            <td class="num">{{ formatPercentage(month.winRate, 1) }}</td>
+            <td class="num" :class="pnlClass(month.avgPnL)">{{ formatCurrency(month.avgPnL) }}</td>
+            <td class="num">{{ formatRatio(month.rrRatio) }}</td>
+            <td class="num">{{ formatSignedCurrency(month.funding) }}</td>
+            <td class="num">{{ formatCurrency(-month.fees) }}</td>
+            <td class="num">{{ month.wins }} / {{ month.losses }}</td>
           </tr>
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
 </template>
 
 <script>
-import { formatCurrency, formatPercentage, formatRatio } from '../utils/formatters';
+import { computed } from 'vue';
+import { formatCurrency, formatPercentage, formatRatio, formatSignedCurrency, pnlClass } from '../utils/formatters';
 
 export default {
   name: 'MonthlyBreakdownCard',
   props: {
-    data: {
-      type: Array,
-      required: true,
-    },
+    data: { type: Array, required: true },
   },
-  setup() {
-    return {
-      formatCurrency,
-      formatPercentage,
-      formatRatio,
-    };
+  setup(props) {
+    const months = computed(() => props.data.filter((m) => m.tradeCount > 0).reverse());
+    return { months, formatCurrency, formatPercentage, formatRatio, formatSignedCurrency, pnlClass };
   },
 };
 </script>
-
-<style scoped>
-.monthly-breakdown {
-  width: 100%;
-}
-
-.table-container {
-  overflow-x: auto;
-  width: 100%;
-}
-
-.breakdown-table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  color: var(--color-text-primary);
-}
-
-.breakdown-table th {
-  padding: var(--spacing-sm) var(--spacing-md);
-  font-size: var(--font-size-xs);
-  color: var(--color-text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-text-primary) 10%, transparent);
-  font-weight: 600;
-}
-
-.breakdown-table td {
-  padding: var(--spacing-md) var(--spacing-md);
-  font-size: var(--font-size-sm);
-  border-bottom: 1px solid color-mix(in srgb, var(--color-text-primary) 5%, transparent);
-}
-
-.text-center {
-  text-align: center;
-}
-
-.font-medium {
-  font-weight: 500;
-}
-
-.profit {
-  color: var(--color-profit) !important;
-}
-
-.loss {
-  color: var(--color-loss) !important;
-}
-
-.month-empty {
-  opacity: 0.5;
-}
-
-.win-count {
-  color: var(--color-success);
-  font-weight: 600;
-}
-
-.loss-count {
-  color: var(--color-danger);
-  font-weight: 600;
-}
-
-.separator {
-  margin: 0 2px;
-  color: var(--color-text-muted);
-}
-
-@media (max-width: 768px) {
-  .breakdown-table td, .breakdown-table th {
-    padding: var(--spacing-sm) var(--spacing-xs);
-    font-size: var(--font-size-xs);
-  }
-}
-</style>

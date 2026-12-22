@@ -1,275 +1,107 @@
 <template>
-  <div class="pnl-breakdown">
-    <div v-if="showMonthFilter" class="chart-header">
-      <div class="filters-row">
-        <div class="filter-group">
-          <label for="monthFilter">Month</label>
-          <select v-model="selectedMonth" id="monthFilter" class="select select-sm">
-            <option value="all">Entire Year</option>
-            <option v-for="month in months" :key="month.value" :value="month.value">
-              {{ month.label }}
-            </option>
-          </select>
-        </div>
-      </div>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>PnL by symbol</h2>
+      <select v-model="month" class="select month" aria-label="Month">
+        <option value="all">Whole year</option>
+        <option v-for="m in months" :key="m.value" :value="m.value">{{ m.label }}</option>
+      </select>
     </div>
-    
-    <div class="symbol-list-container">
-      <div v-if="symbolStats.length === 0" class="text-muted text-center py-xl">
-        No symbol data available
-      </div>
-      <div v-else class="symbol-list">
-        <div v-for="(stat, index) in symbolStats" :key="stat.symbol" class="symbol-row">
-          <div class="symbol-info">
-            <span class="rank-badge">{{ index + 1 }}</span>
-            <span class="symbol-name">{{ stat.symbol }}</span>
-            <span class="trade-count">({{ stat.tradeCount }} trades)</span>
-          </div>
-          <div class="bar-track">
-            <div 
-              class="bar-fill" 
-              :class="stat.pnl >= 0 ? 'profit-bg' : 'loss-bg'"
-              :style="{ width: `${(Math.abs(stat.pnl) / maxAbsPnL) * 100}%` }"
-            >
-              <span class="bar-text">{{ formatCurrency(stat.pnl) }}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+    <p v-if="!stats.length" class="empty-state">No closed trades in this period</p>
+    <ul v-else class="bars">
+      <li v-for="stat in stats" :key="stat.symbol">
+        <span class="name">
+          <strong>{{ stat.symbol }}</strong>
+          <span class="small">{{ stat.tradeCount }} trade{{ stat.tradeCount === 1 ? '' : 's' }}</span>
+        </span>
+        <span class="track" aria-hidden="true">
+          <span
+            :class="stat.pnl < 0 ? 'bar-loss' : 'bar-profit'"
+            :style="{ width: `${(Math.abs(stat.pnl) / largest) * 50}%` }"
+          ></span>
+        </span>
+        <strong class="amount" :class="pnlClass(stat.pnl)">{{ formatCurrency(stat.pnl) }}</strong>
+      </li>
+    </ul>
+  </section>
 </template>
 
 <script>
-import { ref, computed, watch } from 'vue';
-import { calculatePnLBySymbol, getTradeDate, istParts } from '../utils/calculations';
-import { formatCurrency } from '../utils/formatters';
+import { computed } from 'vue';
+import { calculatePnLBySymbol } from '../utils/calculations';
+import { formatCurrency, pnlClass } from '../utils/formatters';
+import { useMonthFilter } from '../utils/useMonthFilter';
 
 export default {
   name: 'PnLBreakdown',
   props: {
-    trades: {
-      type: Array,
-      required: true,
-    },
-    showMonthFilter: {
-      type: Boolean,
-      default: true,
-    },
+    trades: { type: Array, required: true },
   },
   setup(props) {
-    const selectedMonth = ref('all');
+    const { month, months, monthTrades } = useMonthFilter(() => props.trades);
+    const stats = computed(() => calculatePnLBySymbol(monthTrades.value).sort((a, b) => b.pnl - a.pnl));
+    const largest = computed(() => Math.max(...stats.value.map((s) => Math.abs(s.pnl))) || 1);
 
-    const months = computed(() => {
-      const activeMonths = new Set();
-      props.trades.forEach(trade => {
-        const date = getTradeDate(trade);
-        if (date) activeMonths.add(istParts(date).month);
-      });
-
-      const result = [];
-      for (let i = 0; i < 12; i++) {
-        if (activeMonths.has(i)) {
-          const d = new Date(2000, i, 1);
-          result.push({
-            value: String(i + 1).padStart(2, '0'),
-            label: d.toLocaleDateString('en-US', { month: 'long' })
-          });
-        }
-      }
-      return result;
-    });
-
-    watch([() => props.trades], () => {
-      if (!props.showMonthFilter) {
-        selectedMonth.value = 'all';
-        return;
-      }
-
-      const now = new Date();
-      const currentMonthVal = String(istParts(now).month + 1).padStart(2, '0');
-      const hasCurrentMonth = months.value.some(m => m.value === currentMonthVal);
-
-      if (hasCurrentMonth) {
-        selectedMonth.value = currentMonthVal;
-      } else if (months.value.length > 0) {
-        selectedMonth.value = months.value[months.value.length - 1].value;
-      } else {
-        selectedMonth.value = 'all';
-      }
-    }, { immediate: true });
-
-    const filteredTrades = computed(() => {
-      return props.trades.filter(trade => {
-        const date = getTradeDate(trade);
-        const month = date ? String(istParts(date).month + 1).padStart(2, '0') : null;
-        return selectedMonth.value === 'all' || month === selectedMonth.value;
-      });
-    });
-
-    const symbolStats = computed(() => {
-      const data = calculatePnLBySymbol(filteredTrades.value);
-      // Sort by positive PnL (green) first, then negative PnL (red), keeping absolute PnL descending within groups
-      return data.sort((a, b) => {
-        const aIsPositive = a.pnl >= 0;
-        const bIsPositive = b.pnl >= 0;
-        
-        if (aIsPositive !== bIsPositive) {
-          return aIsPositive ? -1 : 1;
-        }
-        
-        return Math.abs(b.pnl) - Math.abs(a.pnl);
-      });
-    });
-
-    const maxAbsPnL = computed(() => {
-      if (symbolStats.value.length === 0) return 1; // avoid division by zero
-      return Math.max(...symbolStats.value.map(s => Math.abs(s.pnl)));
-    });
-
-    return { 
-      selectedMonth, 
-      months, 
-      symbolStats, 
-      maxAbsPnL, 
-      formatCurrency 
-    };
+    return { month, months, stats, largest, formatCurrency, pnlClass };
   },
 };
 </script>
 
 <style scoped>
-.pnl-breakdown {
-  width: 100%;
-  height: 100%;
-}
-.chart-header {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: var(--spacing-md);
-}
-.filters-row {
-  display: flex;
-  gap: var(--spacing-md);
-}
-.filter-group {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-}
-.filter-group label {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-.select-sm {
-  padding: 4px 8px;
-  font-size: var(--font-size-xs);
+.month {
+  width: auto;
 }
 
-/* Custom Symbol List UI */
-.symbol-list-container {
-  max-height: 400px;
+.bars {
+  max-height: 520px;
+  padding-right: 12px;
   overflow-y: auto;
-  padding-right: var(--spacing-sm);
+  list-style: none;
 }
 
-.symbol-list-container::-webkit-scrollbar {
-  width: 6px;
-}
-.symbol-list-container::-webkit-scrollbar-thumb {
-  background-color: var(--glass-border);
-  border-radius: 4px;
-}
-
-.symbol-row {
+.bars li {
   display: flex;
   align-items: center;
-  margin-bottom: 12px;
+  gap: 12px;
+  min-height: 52px;
+  font-size: var(--font-size-md);
 }
 
-.symbol-info {
+.name {
   display: flex;
-  align-items: center;
-  width: 220px; /* fixed width for labels */
-  flex-shrink: 0;
+  flex-direction: column;
+  flex: 0 0 92px;
+  overflow-wrap: anywhere;
 }
 
-.rank-badge {
-  background: var(--color-bg-tertiary);
-  color: var(--color-text-secondary);
-  font-family: var(--font-mono);
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-sm);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 12px;
-  font-weight: bold;
-  margin-right: 12px;
-  flex-shrink: 0;
+.track {
+  position: relative;
+  flex: 1;
+  min-width: 48px;
+  height: 14px;
+  background: linear-gradient(var(--color-border), var(--color-border)) center / 1px 100% no-repeat;
 }
 
-.symbol-name {
-  font-weight: 700;
-  color: var(--color-text-primary);
-  margin-right: 8px;
-  font-size: 13px;
-  white-space: nowrap;
+.track > span {
+  position: absolute;
+  inset-block: 0;
+  border-radius: 2px;
 }
 
-.trade-count {
-  font-size: 11px;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-}
-
-.bar-track {
-  flex-grow: 1;
-  background: color-mix(in srgb, var(--color-text-primary) 5%, transparent);
-  height: 32px;
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.bar-fill {
-  height: 100%;
-  display: flex;
-  align-items: center;
-  padding: 0 12px;
-  border-radius: 6px;
-  min-width: fit-content;
-  transition: width 0.5s ease-out;
-}
-
-.profit-bg {
+.bar-profit {
+  left: 50%;
   background: var(--color-profit);
 }
 
-.loss-bg {
+.bar-loss {
+  right: 50%;
   background: var(--color-loss);
 }
 
-.bar-text {
-  color: var(--color-bg-primary);
-  font-weight: 700;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-@media (max-width: 768px) {
-  .symbol-row {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  .symbol-info {
-    width: 100%;
-    margin-bottom: 6px;
-  }
-  .bar-track {
-    width: 100%;
-  }
+.amount {
+  flex: 0 0 auto;
+  min-width: 86px;
+  font-weight: 600;
+  text-align: right;
 }
 </style>

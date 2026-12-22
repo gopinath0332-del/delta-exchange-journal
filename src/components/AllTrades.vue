@@ -1,41 +1,33 @@
 <template>
-  <div class="all-trades fade-in">
-    <div class="page-header">
+  <div class="page">
+    <header class="page-header">
       <div>
         <h1>Trades</h1>
-        <p>{{ trades.length }} total</p>
+        <p>{{ profileMode === 'PAPER' ? 'Paper' : 'Live' }} account</p>
       </div>
+    </header>
+
+    <div class="tabs" role="group" aria-label="Status">
+      <button
+        v-for="tab in tabs"
+        :key="tab.status"
+        type="button"
+        class="tab"
+        :aria-pressed="filters.status === tab.status"
+        @click="filters.status = tab.status"
+      >
+        {{ tab.label }}<span class="count">{{ tab.count }}</span>
+      </button>
     </div>
 
-    <!-- Loading State -->
-    <div v-if="loading" class="loading-container">
-      <div class="spinner"></div>
-      <p>Loading trades...</p>
-    </div>
-
-    <!-- Trades List -->
-    <div v-else>
-      <div class="tabs" role="tablist">
-        <button
-          v-for="t in [['all', 'All', trades.length], ['open', 'Open', openTrades.length], ['partial', 'Partial', partialTrades.length], ['closed', 'Closed', closedTrades.length]]"
-          :key="t[0]"
-          role="tab"
-          :aria-selected="activeTab === t[0]"
-          :class="['tab', { active: activeTab === t[0] }]"
-          @click="activeTab = t[0]"
-        >
-          {{ t[1] }}<span class="count">{{ t[2] }}</span>
-        </button>
-      </div>
-
-      <TradeList :trades="filteredTrades" />
-    </div>
+    <TradeList :trades="trades" />
   </div>
 </template>
 
 <script>
-import { ref, computed } from 'vue';
+import { computed } from 'vue';
 import TradeList from './TradeList.vue';
+import { useTradeFiltersStore } from '../stores/filters';
 
 export default {
   name: 'AllTrades',
@@ -47,48 +39,23 @@ export default {
       type: Array,
       required: true,
     },
+    profileMode: {
+      type: String,
+      default: 'LIVE',
+    },
   },
   setup(props) {
-    const activeTab = ref('all');
+    // The tab is the store's status filter, so ?status= links open on the right tab
+    const filters = useTradeFiltersStore();
+    const tabs = computed(() =>
+      [['', 'All'], ['OPEN', 'Open'], ['PARTIAL_CLOSED', 'Partial'], ['CLOSED', 'Closed']].map(([status, label]) => ({
+        status,
+        label,
+        count: status ? props.trades.filter((t) => t.status === status).length : props.trades.length,
+      }))
+    );
 
-    const openTrades = computed(() => props.trades.filter(t => t.status === 'OPEN'));
-    const partialTrades = computed(() => props.trades.filter(t => t.status === 'PARTIAL_CLOSED'));
-    const closedTrades = computed(() => props.trades.filter(t => t.status === 'CLOSED'));
-
-    const filteredTrades = computed(() => {
-      if (activeTab.value === 'open') return openTrades.value;
-      if (activeTab.value === 'partial') return partialTrades.value;
-      if (activeTab.value === 'closed') return closedTrades.value;
-      return props.trades;
-    });
-
-    const loading = computed(() => !props.trades);
-
-    return {
-      trades: computed(() => props.trades),
-      loading,
-      activeTab,
-      openTrades,
-      partialTrades,
-      closedTrades,
-      filteredTrades,
-    };
+    return { filters, tabs };
   },
 };
 </script>
-
-<style scoped>
-.all-trades {
-  min-height: 60vh;
-  padding: var(--spacing-md) 0;
-}
-
-.loading-container {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  min-height: 400px;
-  gap: var(--spacing-lg);
-}
-</style>

@@ -1,48 +1,36 @@
 <template>
-  <div class="trade-counter-card glass-card">
-    <div class="counter-row">
-      <h3>Trade Counter</h3>
-      <span v-if="loading" class="text-muted">Loading counter...</span>
-      <template v-else>
-        <p class="remaining" role="status">
-          <span class="count-value">{{ remainingCount }}</span> trades remaining
-        </p>
-        <template v-if="targetCount > 0">
-          <progress
-            class="counter-progress"
-            :value="usedCount"
-            :max="targetCount"
-            aria-label="Trades used of target"
-          ></progress>
-          <span class="used-label">{{ usedCount }} / {{ targetCount }} used</span>
-        </template>
-      </template>
+  <section class="counter" aria-label="Trade counter">
+    <div class="counter-head">
+      <span class="small">Trade counter</span>
       <button
-        @click="showReset = !showReset"
-        class="btn btn-secondary btn-sm reset-toggle"
-        :disabled="loading"
+        type="button"
+        class="link-btn"
+        :disabled="loading || disabled"
         :aria-expanded="showReset"
+        @click="showReset = !showReset"
       >
         {{ showReset ? 'Cancel' : 'Reset' }}
       </button>
     </div>
-
-    <div v-if="showReset" class="reset-form">
-      <div class="flex gap-sm">
-        <input
-          v-model.number="resetValue"
-          type="number"
-          class="input"
-          aria-label="Target trades"
-          placeholder="Target trades (e.g. 20)"
-        />
-        <button @click="handleReset" class="btn btn-primary">Apply</button>
-      </div>
-      <p class="text-xs text-muted mt-sm">
-        Sets a new target. The count will reduce with each new trade added.
+    <span v-if="loading || disabled" class="small">Loading…</span>
+    <template v-else>
+      <p class="remaining" role="status">
+        <span class="count">{{ remainingCount }}</span> <span class="small">trades left</span>
       </p>
-    </div>
-  </div>
+      <template v-if="targetCount > 0">
+        <progress :value="usedCount" :max="targetCount" aria-label="Trades used of target"></progress>
+        <span class="small">{{ usedCount }} of {{ targetCount }} used</span>
+      </template>
+    </template>
+
+    <form v-if="showReset" class="reset" @submit.prevent="handleReset">
+      <label class="field">
+        New target, counted from now
+        <input v-model.number="resetValue" type="number" min="0" required class="input" />
+      </label>
+      <button type="submit" class="btn" :disabled="disabled">Set target</button>
+    </form>
+  </section>
 </template>
 
 <script>
@@ -59,6 +47,11 @@ export default {
     profileMode: {
       type: String,
       required: true,
+    },
+    // Resetting before the trades have loaded would save a start count of 0
+    disabled: {
+      type: Boolean,
+      default: false,
     },
   },
   setup(props) {
@@ -129,81 +122,53 @@ export default {
 </script>
 
 <style scoped>
-.trade-counter-card {
-  padding: var(--spacing-sm) var(--spacing-md);
-}
-
-.counter-row {
+.counter {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  border: solid var(--color-border);
+  border-width: 1px 0;
+}
+
+.counter-head {
+  display: flex;
   align-items: center;
-  gap: var(--spacing-sm) var(--spacing-md);
+  justify-content: space-between;
 }
 
-.counter-row h3 {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
+.count {
+  font-size: var(--font-size-3xl);
+  font-weight: 600;
+  font-stretch: 112%;
+  line-height: 1;
 }
 
-.remaining {
-  margin: 0;
-  font-size: var(--font-size-sm);
-  color: var(--color-text-tertiary);
-}
-
-.count-value {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: var(--font-size-xl);
-  font-weight: 500;
-  color: var(--color-text-primary);
-}
-
-.counter-progress {
-  flex: 1;
-  min-width: 120px;
+progress {
+  width: 100%;
   height: 6px;
   appearance: none;
   border: 0;
-  border-radius: var(--radius-full);
+  border-radius: 3px;
   overflow: hidden;
-  background: var(--color-bg-tertiary);
+  background: var(--color-high);
 }
 
-.counter-progress::-webkit-progress-bar {
-  background: var(--color-bg-tertiary);
+progress::-webkit-progress-bar {
+  background: var(--color-high);
 }
 
-.counter-progress::-webkit-progress-value {
+progress::-webkit-progress-value {
   background: var(--color-primary);
 }
 
-.counter-progress::-moz-progress-bar {
+progress::-moz-progress-bar {
   background: var(--color-primary);
 }
 
-.used-label {
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-tertiary);
-}
-
-.reset-toggle {
-  margin-left: auto;
-}
-
-.btn-sm {
-  padding: var(--spacing-xs) var(--spacing-sm);
-  font-size: var(--font-size-xs);
-}
-
-.reset-form {
-  margin-top: var(--spacing-sm);
-  animation: fadeIn 0.2s ease-out;
-}
-
-.text-xs {
-  font-size: 0.75rem;
+.reset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
 }
 </style>

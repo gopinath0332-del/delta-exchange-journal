@@ -382,7 +382,7 @@ export function calculatePnLBySymbol(trades) {
       
       if (pnl > symbolMap[symbol].bestTrade) symbolMap[symbol].bestTrade = pnl;
       if (pnl < symbolMap[symbol].worstTrade) symbolMap[symbol].worstTrade = pnl;
-      symbolMap[symbol].fees += (trade.trading_fees || 0);
+      symbolMap[symbol].fees += Math.abs(toFiniteNumber(trade.trading_fees));
       symbolMap[symbol].funding += (trade.funding_charges || 0);
       symbolMap[symbol].trades.push(trade);
     }
@@ -397,6 +397,8 @@ export function calculatePnLBySymbol(trades) {
     profitFactor: data.grossLoss === 0 ? (data.grossProfit > 0 ? Infinity : null) : data.grossProfit / data.grossLoss,
     bestTrade: data.bestTrade,
     worstTrade: data.worstTrade,
+    avgWin: calculateAverageProfit(data.trades),
+    avgLoss: calculateAverageLoss(data.trades),
     fees: data.fees,
     funding: data.funding,
     maxDrawdown: calculateMaxDrawdown(data.trades)
@@ -441,7 +443,7 @@ export function calculateMonthlyBreakdown(trades) {
       stats.tradeCount += 1;
       stats.pnl += pnl;
       stats.funding += (trade.funding_charges || 0);
-      stats.fees += (trade.trading_fees || 0);
+      stats.fees += Math.abs(toFiniteNumber(trade.trading_fees));
 
       if (pnl > 0) {
         stats.wins += 1;

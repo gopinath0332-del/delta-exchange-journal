@@ -1,352 +1,226 @@
 <template>
-  <div class="trade-card" :class="{ compact: compact }">
-    <div class="trade-header">
-      <div class="trade-symbol">
-        <h4>{{ trade.symbol }}</h4>
-        <span class="badge" :class="`badge-${formatMode(trade.mode).className}`">
-          {{ trade.mode }}
-        </span>
+  <article class="trade-card">
+    <header class="card-head">
+      <div>
+        <p v-if="title" class="small">{{ title }}</p>
+        <h2>{{ trade.symbol }} <span class="status" :class="`status-${trade.status}`">{{ status }}</span></h2>
+        <p class="small">{{ trade.strategy_name || 'No strategy' }}, {{ String(trade.mode || 'live').toLowerCase() }}</p>
       </div>
-      <div class="trade-pnl" :class="pnlClass">
-        {{ formattedPnL }}
+      <div v-if="!compact" class="card-actions">
+        <button type="button" class="btn btn-icon" title="Copy trade" aria-label="Copy trade" @click="$emit('copy')">
+          <AppIcon name="copy" class="icon-sm" />
+        </button>
+        <button type="button" class="btn btn-icon" title="Edit trade" aria-label="Edit trade" @click="$emit('edit')">
+          <AppIcon name="edit" class="icon-sm" />
+        </button>
+        <button type="button" class="btn btn-icon" title="Close" aria-label="Close details" @click="$emit('close')">
+          <AppIcon name="close" class="icon-sm" />
+        </button>
       </div>
+    </header>
+
+    <div v-if="!isOpen">
+      <p class="result" :class="pnlClass(netPnL)">{{ formatSignedCurrency(netPnL) }}</p>
+      <p class="small">{{ summary }}</p>
     </div>
 
-    <div class="trade-details">
-      <div class="detail-row">
-        <span class="detail-label">Strategy</span>
-        <span class="detail-value">{{ trade.strategy_name || 'N/A' }}</span>
-      </div>
+    <section v-for="section in sections" :key="section.title">
+      <h3 v-if="!compact">{{ section.title }}</h3>
+      <dl class="kv">
+        <div v-for="row in section.rows" :key="row.label">
+          <dt>{{ row.label }}</dt>
+          <dd :class="row.className">{{ row.value }}</dd>
+        </div>
+      </dl>
+    </section>
 
-      <div class="detail-row key">
-        <span class="detail-label">Entry</span>
-        <span class="detail-value">
-          <span :class="`side-${trade.entry_side}`">{{ trade.entry_side?.toUpperCase() }}</span>
-          @ {{ formatCurrency(trade.entry_price, '') }}
-        </span>
-      </div>
-
-      <div v-if="trade.entry_execution_price != null" class="detail-row">
-        <span class="detail-label">Entry Exec Price</span>
-        <span class="detail-value">{{ formatCurrency(trade.entry_execution_price, '') }}</span>
-      </div>
-
-      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row key">
-        <span class="detail-label">Exit</span>
-        <span class="detail-value">
-          <span :class="`side-${trade.exit_side}`">{{ trade.exit_side?.toUpperCase() }}</span>
-          @ {{ formatCurrency(trade.exit_price, '') }}
-        </span>
-      </div>
-
-      <div v-if="(trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED') && trade.exit_execution_price != null" class="detail-row">
-        <span class="detail-label">Exit Exec Price</span>
-        <span class="detail-value">{{ formatCurrency(trade.exit_execution_price, '') }}</span>
-      </div>
-
-      <div class="detail-row">
-        <span class="detail-label">Entry Time</span>
-        <span class="detail-value">{{ formatDate(trade.entry_timestamp) }}</span>
-      </div>
-
-      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row key">
-        <span class="detail-label">Exit Time</span>
-        <span class="detail-value">{{ formatDate(trade.exit_timestamp) }}</span>
-      </div>
-
-      <div class="detail-row key">
-        <span class="detail-label">Days Held</span>
-        <span class="detail-value">{{ trade.days_held != null ? trade.days_held + 'd' : daysHeld }}</span>
-      </div>
-
-      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row key">
-        <span class="detail-label">PnL %</span>
-        <span class="detail-value" :class="pnlClass">
-          {{ formatPercentage(calculatedPnLPercentage) }}
-        </span>
-      </div>
-
-      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row">
-        <span class="detail-label">Gross PnL</span>
-        <span class="detail-value">{{ formatCurrency(grossPnL) }}</span>
-      </div>
-
-      <div v-if="trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED'" class="detail-row">
-        <span class="detail-label">Net / Realized PnL</span>
-        <span class="detail-value" :class="pnlClass">{{ formatCurrency(realizedPnL) }}</span>
-      </div>
-
-      <div v-if="trade.status === 'OPEN'" class="detail-row">
-        <span class="detail-label">Unrealized PnL</span>
-        <span class="detail-value" :class="unrealizedPnL > 0 ? 'profit' : unrealizedPnL < 0 ? 'loss' : 'neutral'">
-          {{ unrealizedPnL === 0 ? 'Requires mark price' : formatCurrency(unrealizedPnL) }}
-        </span>
-      </div>
-
-      <div v-if="!quantityConsistency.valid" class="detail-row">
-        <span class="detail-label">Quantity Check</span>
-        <span class="detail-value loss">{{ quantityConsistency.warnings.join(' ') }}</span>
-      </div>
-
-      <div v-if="trade.r_multiple != null" class="detail-row">
-        <span class="detail-label">R-Multiple</span>
-        <span class="detail-value" :class="trade.r_multiple >= 0 ? 'profit' : 'loss'">
-          {{ trade.r_multiple.toFixed(2) }}R
-        </span>
-      </div>
-
-      <div v-if="trade.mae_pct != null" class="detail-row">
-        <span class="detail-label">MAE %</span>
-        <span class="detail-value loss">{{ trade.mae_pct.toFixed(2) }}%</span>
-      </div>
-
-      <div v-if="trade.mfe_pct != null" class="detail-row">
-        <span class="detail-label">MFE %</span>
-        <span class="detail-value profit">{{ trade.mfe_pct.toFixed(2) }}%</span>
-      </div>
-
-      <div v-if="trade.leverage != null" class="detail-row">
-        <span class="detail-label">Leverage</span>
-        <span class="detail-value">{{ trade.leverage }}x</span>
-      </div>
-
-      <div v-if="trade.order_size != null" class="detail-row">
-        <span class="detail-label">Order Size</span>
-        <span class="detail-value">{{ trade.order_size }}</span>
-      </div>
-
-      <div v-if="trade.margin_used != null" class="detail-row">
-        <span class="detail-label">Margin Used</span>
-        <span class="detail-value">{{ formatCurrency(trade.margin_used) }}</span>
-      </div>
-
-      <!-- Planned Levels -->
-      <div v-if="trade.take_profit" class="detail-row">
-        <span class="detail-label">Take Profit</span>
-        <span class="detail-value profit">{{ formatCurrency(trade.take_profit, '') }}</span>
-      </div>
-      <div v-if="trade.stop_loss" class="detail-row">
-        <span class="detail-label">Stop Loss</span>
-        <span class="detail-value loss">{{ formatCurrency(trade.stop_loss, '') }}</span>
-      </div>
-
-      <div v-if="trade.remaining_margin != null" class="detail-row">
-        <span class="detail-label">Remaining Margin</span>
-        <span class="detail-value">{{ formatCurrency(trade.remaining_margin) }}</span>
-      </div>
-
-      <div v-if="trade.stop_loss_price != null" class="detail-row">
-        <span class="detail-label">Stop Loss</span>
-        <span class="detail-value loss">{{ formatCurrency(trade.stop_loss_price, '') }}</span>
-      </div>
-
-      <div v-if="trade.initial_risk != null" class="detail-row">
-        <span class="detail-label">Initial Risk</span>
-        <span class="detail-value loss">{{ formatCurrency(trade.initial_risk) }}</span>
-      </div>
-
-      <div v-if="trade.atr != null" class="detail-row">
-        <span class="detail-label">ATR</span>
-        <span class="detail-value">{{ trade.atr.toFixed(4) }}</span>
-      </div>
-
-      <div v-if="trade.max_price_seen != null" class="detail-row">
-        <span class="detail-label">Max Price Seen</span>
-        <span class="detail-value">{{ formatCurrency(trade.max_price_seen, '') }}</span>
-      </div>
-
-      <div v-if="trade.min_price_seen != null" class="detail-row">
-        <span class="detail-label">Min Price Seen</span>
-        <span class="detail-value">{{ formatCurrency(trade.min_price_seen, '') }}</span>
-      </div>
-
-      <div class="detail-row">
-        <span class="detail-label">Fees</span>
-        <span class="detail-value">{{ formatCurrency(trade.trading_fees || 0) }}</span>
-      </div>
-
-      <div class="detail-row">
-        <span class="detail-label">Funding Charges</span>
-        <span class="detail-value" :class="(trade.funding_charges || 0) >= 0 ? 'profit' : 'loss'">
-          {{ formatCurrency(trade.funding_charges || 0) }}
-        </span>
-      </div>
-
-      <div class="detail-row">
-        <span class="detail-label">Status</span>
-        <span class="badge" :class="`badge-${trade.status.toLowerCase()}`">
-          {{ trade.status }}
-        </span>
-      </div>
-    </div>
-
-    <div v-if="!compact && trade.entry_reason" class="trade-notes">
-      <strong>Entry Reason:</strong> {{ trade.entry_reason }}
-    </div>
-
-    <div v-if="!compact && trade.exit_reason" class="trade-notes">
-      <strong>Exit Reason:</strong> {{ trade.exit_reason }}
-    </div>
-  </div>
+    <template v-if="!compact">
+      <section v-if="trade.entry_reason">
+        <h3>Entry reason</h3>
+        <p class="small">{{ trade.entry_reason }}</p>
+      </section>
+      <section v-if="trade.exit_reason">
+        <h3>Exit reason</h3>
+        <p class="small">{{ trade.exit_reason }}</p>
+      </section>
+    </template>
+  </article>
 </template>
 
 <script>
 import { computed } from 'vue';
-import { formatCurrency, formatDate, formatPercentage, formatDaysHeld, formatMode } from '../utils/formatters';
+import AppIcon from './AppIcon.vue';
+import {
+  formatCurrency,
+  formatDate,
+  formatDaysHeld,
+  formatPercentage,
+  formatPosition,
+  formatPrice,
+  formatSignedCurrency,
+  pnlClass,
+} from '../utils/formatters';
 import {
   calculateTradePnLPercentage,
   getTradeGrossPnL,
   getTradePnL,
-  getTradeRealizedPnL,
   getTradeUnrealizedPnL,
   validateTradeQuantityConsistency,
 } from '../utils/calculations';
 
 export default {
   name: 'TradeCard',
+  components: { AppIcon },
   props: {
     trade: {
       type: Object,
       required: true,
     },
+    // Only the key figures, without actions: Analytics' best and worst trade
     compact: {
       type: Boolean,
       default: false,
     },
+    title: {
+      type: String,
+      default: '',
+    },
   },
+  emits: ['close', 'edit', 'copy'],
   setup(props) {
-    const pnlClass = computed(() => {
-      const pnl = getTradePnL(props.trade);
-      return pnl > 0 ? 'profit' : pnl < 0 ? 'loss' : 'neutral';
+    const isOpen = computed(() => props.trade.status === 'OPEN');
+    const status = computed(
+      () => ({ OPEN: 'Open', PARTIAL_CLOSED: 'Partial', CLOSED: 'Closed' })[props.trade.status] ?? props.trade.status
+    );
+    const netPnL = computed(() => getTradePnL(props.trade));
+    const held = computed(() =>
+      props.trade.days_held != null
+        ? `${props.trade.days_held}d`
+        : formatDaysHeld(props.trade.entry_timestamp, props.trade.exit_timestamp)
+    );
+    const summary = computed(() =>
+      [
+        (props.trade.margin_used > 0 || Number.isFinite(props.trade.pnl_percentage)) && `${formatPercentage(calculateTradePnLPercentage(props.trade))} of margin`,
+        props.trade.r_multiple != null && `${props.trade.r_multiple.toFixed(2)}R`,
+        held.value !== '0h' && `held ${held.value}`, // options store one time for entry and exit
+      ].filter(Boolean).join(', ')
+    );
+
+    const sections = computed(() => {
+      const t = props.trade;
+      const closed = !isOpen.value;
+      const has = (value) => value != null;
+      const row = (label, value, show = true, className = '') => (show ? { label, value, className } : null);
+      const percent = (value) => `${Number(value).toFixed(2)}%`;
+      const position = (side, leverage) => formatPosition(side) + (has(leverage) ? `, ${leverage}x` : '');
+
+      if (props.compact) {
+        return [{
+          title: 'Key figures',
+          rows: [
+            row('Side', position(t.entry_side), has(t.entry_side)),
+            row('Entry', formatPrice(t.entry_price), has(t.entry_price)),
+            row('Exit', formatPrice(t.exit_price), has(t.exit_price)),
+            row('Closed', formatDate(t.exit_timestamp), has(t.exit_timestamp)),
+            row('Margin used', formatCurrency(t.margin_used), has(t.margin_used)),
+          ].filter(Boolean),
+        }];
+      }
+
+      const unrealized = getTradeUnrealizedPnL(t);
+      const quantity = validateTradeQuantityConsistency(t);
+      const fees = Math.abs(Number(t.trading_fees) || 0);
+      const funding = Number(t.funding_charges) || 0;
+
+      return [
+        {
+          title: 'Position',
+          rows: [
+            row(has(t.leverage) ? 'Side and leverage' : 'Side', position(t.entry_side, t.leverage)),
+            row('Entry', formatPrice(t.entry_price)),
+            row('Entry filled at', formatPrice(t.entry_execution_price), has(t.entry_execution_price)),
+            row('Exit', formatPrice(t.exit_price), closed),
+            row('Exit filled at', formatPrice(t.exit_execution_price), closed && has(t.exit_execution_price)),
+            row('Order size', t.order_size, has(t.order_size)),
+            row('Margin used', formatCurrency(t.margin_used), has(t.margin_used)),
+            row('Opened', formatDate(t.entry_timestamp)),
+            row('Closed', formatDate(t.exit_timestamp), closed),
+            row('Held', held.value, !closed),
+            row('Quantity check', quantity.warnings.join(' '), !quantity.valid, 'loss'),
+          ],
+        },
+        {
+          title: 'Result',
+          rows: [
+            row('Unrealized PnL', unrealized === 0 ? 'Needs a mark price' : formatSignedCurrency(unrealized), !closed, pnlClass(unrealized)),
+            row('Gross PnL', formatCurrency(getTradeGrossPnL(t)), closed),
+            row('Fees', formatCurrency(-fees)),
+            row('Funding', formatSignedCurrency(funding)),
+            row('Net PnL', formatCurrency(netPnL.value), closed, pnlClass(netPnL.value)),
+            row('Balance after', formatCurrency(t.remaining_margin), has(t.remaining_margin)),
+          ],
+        },
+        {
+          title: 'Risk',
+          rows: [
+            row('Stop loss', formatPrice(t.stop_loss), Boolean(t.stop_loss)),
+            row(t.stop_loss ? 'Stop loss price' : 'Stop loss', formatPrice(t.stop_loss_price), has(t.stop_loss_price)),
+            row('Take profit', formatPrice(t.take_profit), Boolean(t.take_profit)),
+            row('Initial risk', formatCurrency(t.initial_risk), has(t.initial_risk)),
+            row('ATR', has(t.atr) && Number(t.atr).toFixed(4), has(t.atr)),
+            row('Worst point (MAE)', percent(t.mae_pct), has(t.mae_pct)),
+            row('Best point (MFE)', percent(t.mfe_pct), has(t.mfe_pct)),
+            row('Highest price seen', formatPrice(t.max_price_seen), has(t.max_price_seen)),
+            row('Lowest price seen', formatPrice(t.min_price_seen), has(t.min_price_seen)),
+          ],
+        },
+      ]
+        .map((section) => ({ ...section, rows: section.rows.filter(Boolean) }))
+        .filter((section) => section.rows.length);
     });
 
-    const calculatedPnLPercentage = computed(() => calculateTradePnLPercentage(props.trade));
-    const grossPnL = computed(() => getTradeGrossPnL(props.trade));
-    const realizedPnL = computed(() => getTradeRealizedPnL(props.trade));
-    const unrealizedPnL = computed(() => getTradeUnrealizedPnL(props.trade));
-    const quantityConsistency = computed(() => validateTradeQuantityConsistency(props.trade));
-
-    const formattedPnL = computed(() => {
-      if (props.trade.status === 'OPEN') return 'OPEN';
-      return formatCurrency(getTradePnL(props.trade));
-    });
-
-    const daysHeld = computed(() => {
-      return formatDaysHeld(props.trade.entry_timestamp, props.trade.exit_timestamp);
-    });
-
-    return {
-      pnlClass,
-      calculatedPnLPercentage,
-      grossPnL,
-      realizedPnL,
-      unrealizedPnL,
-      quantityConsistency,
-      formattedPnL,
-      daysHeld,
-      formatCurrency,
-      formatDate,
-      formatPercentage,
-      formatMode,
-    };
+    return { isOpen, status, netPnL, summary, sections, formatSignedCurrency, pnlClass };
   },
 };
 </script>
 
 <style scoped>
 .trade-card {
-  background: var(--color-bg-tertiary);
-  border-radius: var(--radius-lg);
-  padding: var(--spacing-xl);
-  border: 1px solid var(--glass-border);
-  transition: all var(--transition-base);
-}
-
-.trade-card:hover {
-  border-color: var(--color-border-strong);
-}
-
-.trade-card.compact {
-  padding: var(--spacing-lg);
-}
-
-.trade-card.compact .detail-row:not(.key) {
-  display: none;
-}
-
-.trade-header {
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.card-head {
+  display: flex;
   align-items: flex-start;
-  margin-bottom: var(--spacing-lg);
-  padding-bottom: var(--spacing-md);
-  border-bottom: 1px solid var(--glass-border);
-}
-
-.trade-symbol {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-md);
-}
-
-.trade-symbol h4 {
-  margin: 0;
-  font-size: var(--font-size-xl);
-  font-weight: 700;
-}
-
-.trade-pnl {
-  font-size: var(--font-size-2xl);
-  font-weight: 700;
-}
-
-.trade-details {
-  display: grid;
-  gap: var(--spacing-md);
-}
-
-.detail-row {
-  display: flex;
   justify-content: space-between;
-  align-items: center;
+  gap: var(--spacing-md);
+}
+
+.card-head h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  font-size: var(--font-size-xl);
+}
+
+.status {
   font-size: var(--font-size-sm);
-  gap: var(--spacing-sm);
 }
 
-.detail-label {
-  color: var(--color-text-tertiary);
-  font-weight: 500;
-  flex-shrink: 0;
-}
-
-.detail-value {
-  color: var(--color-text-primary);
+.result {
+  font-size: 2.25rem;
   font-weight: 600;
-  text-align: right;
-  word-break: break-word;
+  font-stretch: 118%;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 
-.trade-notes {
-  margin-top: var(--spacing-lg);
-  padding-top: var(--spacing-lg);
-  border-top: 1px solid var(--glass-border);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-secondary);
-}
-
-.trade-notes strong {
-  color: var(--color-text-primary);
-}
-
-@media (max-width: 640px) {
-  .trade-header {
-    flex-direction: column;
-    gap: var(--spacing-md);
-  }
-
-  .trade-symbol {
-    flex-direction: column;
-    align-items: flex-start;
-  }
+.card-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
 }
 </style>

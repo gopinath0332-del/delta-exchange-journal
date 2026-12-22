@@ -1,287 +1,179 @@
 <template>
-  <div class="pnl-chart">
-    <div v-if="showMonthFilter" class="chart-header">
-      <div class="period-pnl">
-        PnL <strong :class="periodPnL >= 0 ? 'profit' : 'loss'">{{ formatCurrency(periodPnL) }}</strong>
-      </div>
-      <div class="filters-row">
-        <div class="filter-group">
-          <label for="monthFilter">Month</label>
-          <select v-model="selectedMonth" id="monthFilter" class="select select-sm">
-            <option value="all">Entire Year</option>
-            <option v-for="month in months" :key="month.value" :value="month.value">
-              {{ month.label }}
-            </option>
-          </select>
-        </div>
-      </div>
+  <div>
+    <div v-show="points.length" class="chart" :class="below">
+      <canvas ref="canvas" role="img" :aria-label="label"></canvas>
     </div>
-    <canvas ref="chartCanvas"></canvas>
+    <p v-if="!points.length" class="empty-state">No closed trades in this period</p>
   </div>
 </template>
 
 <script>
-import { chartTheme, alpha } from '../utils/chartTheme';
-import { ref, computed, onMounted, watch } from 'vue';
-import { Chart, registerables } from 'chart.js';
+import { computed, ref } from 'vue';
+import { alpha } from '../utils/chartTheme';
+import { moneyAxis, timeAxis, tooltip, useChart } from '../utils/chartKit';
 import {
   calculateCumulativePnL,
-  calculateTotalPnL,
-  getTradeDate,
+  calculateDailyPnLMap,
+  calculateDrawdown,
+  getTradePnL,
+  istDate,
   istParts,
-  IST_ZONE,
 } from '../utils/calculations';
-import { formatCurrency, formatAxisCurrency, formatSignedCurrency } from '../utils/formatters';
+import { formatAxisCurrency, formatCurrency, formatDate, formatDrawdownPct, formatSignedCurrency } from '../utils/formatters';
 
-Chart.register(...registerables);
-Chart.defaults.locale = 'en-IN';
+const HALF_DAY = 43200000;
 
+/** Running net PnL with a second strip under it on the same dates: each day's result, or the drawdown. */
 export default {
   name: 'PnLChart',
   props: {
-    trades: {
-      type: Array,
-      required: true,
-    },
-    showMonthFilter: {
-      type: Boolean,
-      default: true,
-    },
+    trades: { type: Array, required: true },
+    below: { type: String, default: 'days', validator: (v) => ['days', 'drawdown'].includes(v) },
+    percent: { type: Boolean, default: false }, // drawdown strip in % instead of money
   },
   setup(props) {
-    const chartCanvas = ref(null);
-    let chartInstance = null;
+    const canvas = ref(null);
+    const points = computed(() => calculateCumulativePnL(props.trades));
+    const label = computed(() =>
+      `Running net PnL, with ${props.below === 'days' ? 'the result of each trading day' : 'the drawdown from the last high'} below it`
+    );
 
-    const selectedMonth = ref('all');
+    const dayBars = (t, byDay) => {
+      const color = (ctx) => (ctx.raw?.y < 0 ? t.loss : t.profit);
+      return {
+        type: 'bar',
+        yAxisID: 'below',
+        // one entry per trade so indexes match the line; only the last trade of a day draws the bar
+        data: points.value.map(({ date }, i) => {
+          const { key, year, month, date: day } = istParts(date);
+          const next = points.value[i + 1];
+          const isLast = !next || istParts(next.date).key !== key;
+          return { x: istDate(year, month, day).getTime() + HALF_DAY, y: isLast ? byDay[key] : null };
+        }),
+        backgroundColor: color,
+        maxBarThickness: 16,
+        minBarLength: 2,
+      };
+    };
 
-    const months = computed(() => {
-      const activeMonths = new Set();
-
-      props.trades.forEach(trade => {
-        const date = getTradeDate(trade);
-        // Note: props.trades is already filtered by year from Dashboard.vue
-        if (date) activeMonths.add(istParts(date).month);
-      });
-
-      const result = [];
-      for (let i = 0; i < 12; i++) {
-        if (activeMonths.has(i)) {
-          const d = new Date(2000, i, 1);
-          result.push({
-            value: String(i + 1).padStart(2, '0'),
-            label: d.toLocaleDateString('en-US', { month: 'long' })
-          });
-        }
-      }
-      return result;
+    const drawdownLine = (t, series) => ({
+      yAxisID: 'below',
+      data: series.map((p) => ({ x: p.date.getTime(), y: props.percent ? p.drawdownPct : p.drawdown })),
+      borderColor: t.loss,
+      backgroundColor: alpha(t.loss, 0.13),
+      fill: 'origin',
+      borderWidth: 2,
+      pointRadius: 0,
     });
 
-    // Effect to handle default month selection based on current date and data availability
-    watch([() => props.trades], () => {
-      if (!props.showMonthFilter) {
-        selectedMonth.value = 'all';
-        return;
-      }
+    useChart(canvas, () => [props.trades, props.below, props.percent], (t) => {
+      const list = points.value;
+      if (!list.length) return null;
 
-      const now = new Date();
-      const currentMonthVal = String(istParts(now).month + 1).padStart(2, '0');
+      const showDays = props.below === 'days';
+      const byDay = calculateDailyPnLMap(props.trades);
+      const { series } = calculateDrawdown(props.trades);
+      const first = istParts(list[0].date);
+      const last = istParts(list.at(-1).date);
+      const low = Math.min(0, ...list.map((p) => p.cumulativePnL));
+      const high = Math.max(0, ...list.map((p) => p.cumulativePnL));
 
-      // 2. Handle Month Default
-      const hasCurrentMonth = months.value.some(m => m.value === currentMonthVal);
-
-      if (hasCurrentMonth) {
-        selectedMonth.value = currentMonthVal;
-      } else if (months.value.length > 0) {
-        selectedMonth.value = months.value[months.value.length - 1].value;
-      } else {
-        selectedMonth.value = 'all';
-      }
-    }, { immediate: true });
-
-    const filteredTrades = computed(() => {
-      return props.trades.filter(trade => {
-        const date = getTradeDate(trade);
-        const month = date ? String(istParts(date).month + 1).padStart(2, '0') : null;
-        const matchMonth = selectedMonth.value === 'all' || month === selectedMonth.value;
-        return matchMonth;
-      });
-    });
-
-    const periodPnL = computed(() => calculateTotalPnL(filteredTrades.value));
-
-    const createChart = () => {
-      if (!chartCanvas.value) return;
-
-      if (chartInstance) {
-        chartInstance.destroy();
-      }
-
-      const cumulativeData = calculateCumulativePnL(filteredTrades.value);
-
-      if (cumulativeData.length === 0) {
-        // Optionally clear the canvas or show "No Data"
-        return;
-      }
-
-      // Only display labels for months that actually have data
-      const labels = cumulativeData.map((d) =>
-        d.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: IST_ZONE })
-      );
-      const data = cumulativeData.map((d) => d.cumulativePnL);
-      // each point is one trade, so its PnL is the step from the previous point
-      const tradePnL = (i) => data[i] - (i > 0 ? data[i - 1] : 0);
-
-      const ctx = chartCanvas.value.getContext('2d');
-
-      const t = chartTheme();
-      chartInstance = new Chart(ctx, {
+      return {
         type: 'line',
         data: {
-          labels,
           datasets: [
             {
-              label: 'Cumulative PnL',
-              data,
-              fill: {
-                target: 'origin',
-                above: alpha(t.profit, 0.2), // green fill above zero
-                below: alpha(t.loss, 0.2)  // red fill below zero
-              },
-              borderWidth: 3,
-              tension: 0,
-              pointRadius: data.length > 60 ? 0 : 4,
-              pointHoverRadius: 6,
-              segment: {
-                borderColor: ctx => ctx.p1.parsed.y < 0 ? t.loss : t.profit
-              },
-              pointBackgroundColor: ctx => ctx.parsed && ctx.parsed.y < 0 ? t.loss : t.profit,
-              pointBorderColor: t.surface,
-              pointBorderWidth: 2,
+              yAxisID: 'y',
+              data: list.map((p) => ({ x: p.date.getTime(), y: p.cumulativePnL })),
+              borderWidth: 2,
+              pointRadius: list.length > 40 ? 0 : 3,
+              pointHoverRadius: 5,
+              pointBackgroundColor: (ctx) => (ctx.raw?.y < 0 ? t.loss : t.profit),
+              pointBorderWidth: 0,
+              segment: { borderColor: (ctx) => (ctx.p1.parsed.y < 0 ? t.loss : t.profit) },
+              fill: { target: 'origin', above: alpha(t.profit, 0.13), below: alpha(t.loss, 0.13) },
             },
+            showDays ? dayBars(t, byDay) : drawdownLine(t, series),
           ],
         },
         options: {
-          responsive: true,
-          maintainAspectRatio: true,
-          aspectRatio: 2,
+          interaction: { mode: 'index', axis: 'x', intersect: false },
           plugins: {
-            legend: {
-              display: false,
-            },
-            tooltip: {
-              backgroundColor: t.surface,
-              titleColor: t.title,
-              bodyColor: t.text,
-              borderColor: t.grid,
-              borderWidth: 1,
-              padding: 12,
-              displayColors: false,
+            tooltip: tooltip(t, {
+              filter: (item) => item.datasetIndex === 0,
               callbacks: {
-                label: ({ parsed }) => `Cumulative: ${formatCurrency(parsed.y)}`,
+                title: ([item]) => (item ? formatDate(list[item.dataIndex].date, 'LLL dd, yyyy') : ''),
+                label: ({ dataIndex, parsed }) => {
+                  const { date } = list[dataIndex];
+                  const { drawdown, drawdownPct } = series[dataIndex];
+                  return [
+                    `Running total: ${formatCurrency(parsed.y)}`,
+                    showDays
+                      ? `Whole day: ${formatSignedCurrency(byDay[istParts(date).key])}`
+                      : `Drawdown: ${formatCurrency(drawdown)}${drawdownPct === null ? '' : ` (${formatDrawdownPct(-drawdownPct)})`}`,
+                  ];
+                },
                 // in the footer because Chart.js gives all lines of one label the same colour
-                footer: ([item]) => `Trade: ${formatSignedCurrency(tradePnL(item.dataIndex), 4)}`,
+                footer: ([item]) => {
+                  if (!item) return '';
+                  const { trade } = list[item.dataIndex];
+                  return `${trade.symbol}: ${formatSignedCurrency(getTradePnL(trade))}`;
+                },
               },
               footerColor: ({ tooltipItems }) =>
-                tradePnL(tooltipItems?.[0]?.dataIndex ?? 0) < 0 ? t.loss : t.profit,
-              footerMarginTop: 4,
-            },
+                getTradePnL(list[tooltipItems?.[0]?.dataIndex ?? 0].trade) < 0 ? t.loss : t.profit,
+            }),
           },
           scales: {
-            x: {
-              grid: {
-                color: t.grid,
-                drawBorder: false,
-              },
+            x: timeAxis(
+              t,
+              istDate(first.year, first.month, first.date).getTime(),
+              istDate(last.year, last.month, last.date + 1).getTime(),
+            ),
+            // first in the stack is drawn at the bottom
+            below: moneyAxis(t, {
+              stack: 'pnl',
+              stackWeight: 1,
+              offset: showDays,
+              max: showDays ? undefined : 0,
+              grid: { color: (ctx) => (ctx.tick?.value === 0 ? t.muted : showDays ? 'transparent' : t.grid) },
               ticks: {
                 color: t.muted,
-                maxRotation: 0,
-                autoSkipPadding: 20,
+                display: !showDays,
+                maxTicksLimit: 3,
+                callback: (v) => (props.percent ? `${+v.toFixed(1)}%` : formatAxisCurrency(v)),
               },
-            },
-            y: {
-              grid: {
-                color: t.grid,
-                drawBorder: false,
-              },
-              ticks: {
-                color: t.muted,
-                callback: (value) => formatAxisCurrency(value),
-              },
-            },
-          },
-          interaction: {
-            intersect: false,
-            mode: 'index',
+            }),
+            y: moneyAxis(t, {
+              stack: 'pnl',
+              stackWeight: showDays ? 5 : 2.4,
+              // a little room under the lowest point, without spending a whole tick step on it
+              min: low - (high - low) * 0.07,
+              ticks: { color: t.muted, maxTicksLimit: 8, includeBounds: false, callback: (v) => formatAxisCurrency(v) },
+            }),
           },
         },
-      });
-    };
-
-    onMounted(() => {
-      createChart();
+      };
     });
 
-    watch(
-      () => props.trades,
-      () => {
-        createChart();
-      },
-      { deep: true }
-    );
-
-    watch([() => props.trades, selectedMonth], () => {
-      createChart();
-    });
-
-    return {
-      chartCanvas,
-      selectedMonth,
-      months,
-      periodPnL,
-      formatCurrency,
-    };
+    return { canvas, points, label };
   },
 };
 </script>
 
 <style scoped>
-.pnl-chart {
-  width: 100%;
-  min-height: 300px;
+.days {
+  height: 380px;
 }
 
-.chart-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: var(--spacing-md);
+.drawdown {
+  height: 420px;
 }
 
-.period-pnl {
-  color: var(--color-text-tertiary);
-  font-size: var(--font-size-sm);
-}
-
-.filters-row {
-  display: flex;
-  gap: var(--spacing-md);
-}
-
-.filter-group {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-sm);
-}
-
-.filter-group label {
-  font-size: var(--font-size-xs);
-  color: var(--color-text-tertiary);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.select-sm {
-  padding: 4px 8px;
-  font-size: var(--font-size-xs);
+@media (max-width: 640px) {
+  .days,
+  .drawdown {
+    height: 260px;
+  }
 }
 </style>

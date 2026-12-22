@@ -1,77 +1,44 @@
 <template>
-  <div class="symbol-performance-table">
-    <div class="table-container">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>All symbols</h2>
+      <span class="small">Select a heading to sort</span>
+    </div>
+    <p v-if="!sortedStats.length" class="empty-state">No closed trades this year</p>
+    <div v-else class="table-scroll">
       <table class="table">
         <thead>
           <tr>
             <th
-              v-for="col in columns"
+              v-for="col in [{ key: 'symbol', label: 'Symbol' }, ...columns]"
               :key="col.key"
-              @click="toggleSort(col.key)"
-              class="sortable-th"
-              :class="{ 'sorted': sortKey === col.key }"
+              scope="col"
+              :class="{ num: col.key !== 'symbol' }"
+              :aria-sort="sortKey === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined"
             >
-              <span class="th-content">
-                {{ col.label }}
-                <span class="sort-icon">
-                  <span v-if="sortKey === col.key">{{ sortDir === 'asc' ? '▲' : '▼' }}</span>
-                  <span v-else class="sort-icon-idle">⇅</span>
-                </span>
-              </span>
+              <button type="button" class="sort-btn" @click="toggleSort(col.key)">
+                {{ col.label }}<span v-if="sortKey === col.key" class="sort-arrow">{{ sortDir === 'asc' ? '↑' : '↓' }}</span>
+              </button>
             </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-if="sortedStats.length === 0">
-            <td colspan="11" class="empty-state">
-              <div class="empty-state-content">
-                <p class="empty-text">No symbol performance data available for this period.</p>
-              </div>
-            </td>
-          </tr>
-          <tr v-else v-for="stat in sortedStats" :key="stat.symbol">
-            <td>
-              <span class="symbol-badge">{{ stat.symbol }}</span>
-            </td>
-            <td class="font-medium">{{ stat.tradeCount }}</td>
-            <td :class="stat.winRate >= 50 ? 'profit' : 'loss'">
-              {{ formatPercentage(stat.winRate) }}
-            </td>
-            <td :class="stat.avgPnL >= 0 ? 'profit' : 'loss'">
-              {{ formatCurrency(stat.avgPnL) }}
-            </td>
-            <td :class="stat.pnl >= 0 ? 'profit' : 'loss'">
-              {{ formatCurrency(stat.pnl) }}
-            </td>
-            <td class="loss">
-              {{ formatCurrency(stat.fees) }}
-            </td>
-            <td :class="stat.funding >= 0 ? 'profit' : 'loss'">
-              {{ formatCurrency(stat.funding) }}
-            </td>
-            <td :class="getProfitFactorClass(stat.profitFactor)">
-              {{ formatRatio(stat.profitFactor) }}
-            </td>
-            <td :class="stat.bestTrade >= 0 ? 'profit' : 'loss'">
-              {{ formatCurrency(stat.bestTrade) }}
-            </td>
-            <td :class="stat.worstTrade >= 0 ? 'profit' : 'loss'">
-              {{ formatCurrency(stat.worstTrade) }}
-            </td>
-            <td :class="stat.maxDrawdown > 0 ? 'loss' : 'neutral'">
-              {{ formatCurrency(-stat.maxDrawdown) }}
+          <tr v-for="stat in sortedStats" :key="stat.symbol">
+            <th scope="row">{{ stat.symbol }}</th>
+            <td v-for="col in columns" :key="col.key" class="num" :class="col.colored && pnlClass(stat[col.key])">
+              {{ col.format(stat[col.key]) }}
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-  </div>
+  </section>
 </template>
 
 <script>
 import { computed, ref } from 'vue';
 import { calculatePnLBySymbol } from '../utils/calculations';
-import { formatCurrency, formatPercentage, formatRatio } from '../utils/formatters';
+import { formatCurrency, formatPercentage, formatRatio, formatSignedCurrency, pnlClass } from '../utils/formatters';
 
 export default {
   name: 'SymbolPerformanceTable',
@@ -85,18 +52,18 @@ export default {
     const sortKey = ref('pnl');
     const sortDir = ref('desc');
 
+    const money = (value) => formatCurrency(value);
     const columns = [
-      { key: 'symbol', label: 'Symbol' },
-      { key: 'tradeCount', label: 'Trades' },
-      { key: 'winRate', label: 'Win Rate' },
-      { key: 'avgPnL', label: 'Avg PnL' },
-      { key: 'pnl', label: 'Total PnL' },
-      { key: 'fees', label: 'Fees' },
-      { key: 'funding', label: 'Funding' },
-      { key: 'profitFactor', label: 'Profit Factor' },
-      { key: 'bestTrade', label: 'Best Trade' },
-      { key: 'worstTrade', label: 'Worst Trade' },
-      { key: 'maxDrawdown', label: 'Max DD' },
+      { key: 'tradeCount', label: 'Trades', format: String },
+      { key: 'winRate', label: 'Win rate', format: (v) => formatPercentage(v, 1) },
+      { key: 'pnl', label: 'Net PnL', format: money, colored: true },
+      { key: 'avgPnL', label: 'Average', format: money, colored: true },
+      { key: 'profitFactor', label: 'Profit factor', format: formatRatio },
+      { key: 'bestTrade', label: 'Best', format: money, colored: true },
+      { key: 'worstTrade', label: 'Worst', format: money, colored: true },
+      { key: 'maxDrawdown', label: 'Max drawdown', format: (v) => formatCurrency(-v) },
+      { key: 'fees', label: 'Fees', format: (v) => formatCurrency(-v) },
+      { key: 'funding', label: 'Funding', format: (v) => formatSignedCurrency(v) },
     ];
 
     const toggleSort = (key) => {
@@ -133,176 +100,14 @@ export default {
       });
     });
 
-    const getProfitFactorClass = (value) => {
-      if (value === null || value === undefined) return 'neutral';
-      if (value === Infinity || value >= 1.5) return 'profit';
-      if (value >= 1.0) return 'neutral';
-      return 'loss';
-    };
-
     return {
       columns,
       sortKey,
       sortDir,
       toggleSort,
       sortedStats,
-      formatCurrency,
-      formatPercentage,
-      formatRatio,
-      getProfitFactorClass,
+      pnlClass,
     };
   },
 };
 </script>
-
-<style scoped>
-.symbol-performance-table {
-  width: 100%;
-}
-
-.table-container {
-  overflow-x: auto;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--glass-border);
-  background: var(--glass-bg);
-  box-shadow: var(--glass-shadow);
-}
-
-.table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.table th {
-  background: var(--color-bg-tertiary);
-  padding: var(--spacing-md);
-  text-align: left;
-  font-size: var(--font-size-xs);
-  color: var(--color-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.75px;
-  border-bottom: 2px solid var(--glass-border);
-  font-weight: 700;
-}
-
-.sortable-th {
-  cursor: pointer;
-  user-select: none;
-  transition: color var(--transition-fast), background-color var(--transition-fast);
-  white-space: nowrap;
-}
-
-.sortable-th:hover {
-  color: var(--color-text-primary);
-  background: var(--color-surface-hover);
-}
-
-.sortable-th.sorted {
-  color: var(--color-primary-light);
-}
-
-.th-content {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.sort-icon {
-  font-size: 0.7rem;
-  line-height: 1;
-  flex-shrink: 0;
-}
-
-.sort-icon-idle {
-  opacity: 0.3;
-  transition: opacity var(--transition-fast);
-}
-
-.sortable-th:hover .sort-icon-idle {
-  opacity: 0.7;
-}
-
-.table td {
-  padding: var(--spacing-md);
-  border-bottom: 1px solid var(--glass-border);
-  font-size: var(--font-size-sm);
-  color: var(--color-text-primary);
-  vertical-align: middle;
-  transition: background-color var(--transition-fast);
-}
-
-.table tr {
-  transition: background-color var(--transition-fast);
-}
-
-.table tbody tr:not(.empty-state):hover {
-  background: var(--color-surface-hover);
-}
-
-.table tr:last-child td {
-  border-bottom: none;
-}
-
-.font-medium {
-  font-weight: 500;
-}
-
-.symbol-badge {
-  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--color-primary) 25%, transparent);
-  padding: 4px 10px;
-  border-radius: var(--radius-md);
-  color: var(--color-primary-light);
-  font-weight: 700;
-  font-family: var(--font-family);
-  letter-spacing: 0.5px;
-  display: inline-block;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-}
-
-.light-theme .symbol-badge {
-  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
-  border-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
-  color: var(--color-primary-dark);
-}
-
-.empty-state {
-  text-align: center;
-  padding: var(--spacing-2xl) !important;
-}
-
-.empty-state-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--spacing-md);
-}
-
-.empty-text {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-base);
-  font-weight: 500;
-  margin: 0;
-}
-
-@keyframes pulse {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.8;
-  }
-  50% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
-}
-
-@media (max-width: 1024px) {
-  .table {
-    font-size: var(--font-size-xs);
-  }
-  .table th, .table td {
-    padding: var(--spacing-sm);
-  }
-}
-</style>
