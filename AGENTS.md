@@ -127,3 +127,7 @@ labels for month names are fine.) `tests/formatters.test.js` pins these formats.
   see `improvement.md`.)
 - Commits use Conventional Commit prefixes (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`).
 - CI runs only `npm ci && npm run build`; tests are not run in CI yet, so run them locally.
+
+## Shared backtest data (mandatory)
+
+Market data for backtests is shared by all projects in `../backtest-data/`, next to this repo. Read `../backtest-data/README.md` before downloading or looking for price history. Save new downloads there with meaningful folder names and add a README row. Keep results, state and keys in this project, and never point a live bot at that folder.

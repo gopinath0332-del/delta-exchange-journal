@@ -85,11 +85,15 @@
                 {{ sortDirection === 'asc' ? '↑' : '↓' }}
               </span>
             </th>
-            <th>Entry</th>
-            <th>Exit</th>
+            <th v-if="!isAllTrades">Entry</th>
+            <th v-if="!isAllTrades">Exit</th>
             <th @click="sortBy('pnl')" class="sortable">
               PnL
               <span v-if="sortColumn === 'pnl'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
+            </th>
+            <th v-if="isAllTrades" @click="sortBy('pnl_percentage')" class="sortable">
+              PnL %
+              <span v-if="sortColumn === 'pnl_percentage'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
             </th>
             <th @click="sortBy('r_multiple')" class="sortable">
               R-Multiple
@@ -103,17 +107,17 @@
               {{ journal.activeCollection === TRADE_COLLECTION ? 'Margin Used' : 'Premium Collected' }}
               <span v-if="sortColumn === 'margin_used'">{{ sortDirection === 'asc' ? '↑' : '↓' }}</span>
             </th>
-            <th>Leverage</th>
-            <th>Strategy</th>
+            <th v-if="!isAllTrades">Leverage</th>
+            <th v-if="!isAllTrades">Strategy</th>
             <th class="tight-col">Status</th>
-            <th class="tight-col text-left">Mode</th>
+            <th v-if="!isAllTrades" class="tight-col text-left">Mode</th>
             <th class="tight-col">Actions</th>
           </tr>
         </thead>
         <tbody>
           <!-- Bottom/Top Spacers for Virtual Scrolling -->
           <tr v-if="paddingTop > 0" :style="{ height: paddingTop + 'px' }">
-            <td colspan="13" style="padding: 0; border: none; height: inherit;"></td>
+            <td :colspan="isAllTrades ? 9 : 13" style="padding: 0; border: none; height: inherit;"></td>
           </tr>
 
           <tr
@@ -123,13 +127,13 @@
           >
             <td @click="selectTrade(trade)" class="font-semibold">{{ trade.symbol }}</td>
             <td @click="selectTrade(trade)">{{ formatShortDate(trade.entry_timestamp) }}</td>
-            <td @click="selectTrade(trade)">
+            <td v-if="!isAllTrades" @click="selectTrade(trade)">
               <span :class="`side-${trade.entry_side}`">
                 {{ trade.entry_side?.toUpperCase() }}
               </span>
               @ {{ formatCurrency(trade.entry_price, '') }}
             </td>
-            <td @click="selectTrade(trade)">
+            <td v-if="!isAllTrades" @click="selectTrade(trade)">
               <span v-if="trade.status !== 'OPEN'">
                 <span :class="`side-${trade.exit_side}`">
                   {{ trade.exit_side?.toUpperCase() }}
@@ -141,6 +145,9 @@
             <td @click="selectTrade(trade)" :class="getPnLClass(getDisplayPnL(trade))">
               {{ trade.status !== 'OPEN' ? formatCurrency(getDisplayPnL(trade)) : 'OPEN' }}
             </td>
+            <td v-if="isAllTrades" @click="selectTrade(trade)" :class="getPnLClass(getPnLPercent(trade))">
+              {{ getPnLPercent(trade) != null ? formatPercentage(getPnLPercent(trade)) : '-' }}
+            </td>
             <td @click="selectTrade(trade)" :class="getPnLClass(trade.r_multiple)">
               {{ trade.r_multiple != null ? trade.r_multiple.toFixed(2) + 'R' : '-' }}
             </td>
@@ -148,14 +155,14 @@
             <td @click="selectTrade(trade)">
               {{ formatCurrency(journal.activeCollection === TRADE_COLLECTION ? trade.margin_used : trade.total_premium_collected) }}
             </td>
-            <td @click="selectTrade(trade)">{{ trade.leverage != null ? trade.leverage + 'x' : '-' }}</td>
-            <td @click="selectTrade(trade)">{{ trade.strategy_name || 'N/A' }}</td>
+            <td v-if="!isAllTrades" @click="selectTrade(trade)">{{ trade.leverage != null ? trade.leverage + 'x' : '-' }}</td>
+            <td v-if="!isAllTrades" @click="selectTrade(trade)">{{ trade.strategy_name || 'N/A' }}</td>
             <td @click="selectTrade(trade)" class="tight-col">
               <span class="badge" :class="`badge-${getStatusDisplay(trade).cssClass}`">
                 {{ getStatusDisplay(trade).label }}
               </span>
             </td>
-            <td @click="selectTrade(trade)" class="text-left tight-col">
+            <td v-if="!isAllTrades" @click="selectTrade(trade)" class="text-left tight-col">
               <span class="badge" :class="`badge-${trade.mode?.toLowerCase()}`">
                 {{ trade.mode }}
               </span>
@@ -178,7 +185,7 @@
 
           <!-- Bottom Spacer for Virtual Scrolling -->
           <tr v-if="paddingBottom > 0" :style="{ height: paddingBottom + 'px' }">
-            <td colspan="13" style="padding: 0; border: none; height: inherit;"></td>
+            <td :colspan="isAllTrades ? 9 : 13" style="padding: 0; border: none; height: inherit;"></td>
           </tr>
         </tbody>
       </table>
@@ -229,8 +236,8 @@ import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import TradeCard from './TradeCard.vue';
 import TradeEditForm from './TradeEditForm.vue';
-import { formatCurrency, formatShortDate } from '../utils/formatters';
-import { getTradePnL, getTradeDate, istParts } from '../utils/calculations';
+import { formatCurrency, formatPercentage, formatShortDate } from '../utils/formatters';
+import { calculateTradePnLPercentage, getTradePnL, getTradeDate, istParts } from '../utils/calculations';
 import { useJournalStore } from '../stores/journal';
 import { useTradeFiltersStore } from '../stores/filters';
 import { TRADE_COLLECTION } from '../firebase/constants';
@@ -255,6 +262,8 @@ export default {
     const route = useRoute();
     const router = useRouter();
     const journal = useJournalStore();
+    // Only the All Trades page omits `limit`; Overview and Calendar pass one
+    const isAllTrades = computed(() => props.limit === null);
     const filters = useTradeFiltersStore();
     const {
       search: searchQuery,
@@ -299,6 +308,12 @@ export default {
       return [...new Set(props.trades.map((t) => t.strategy_name))].filter(Boolean).sort();
     });
 
+    // Net return on margin; null when nothing is realized or there is no margin to divide by
+    const getPnLPercent = (trade) =>
+      trade.status !== 'OPEN' && (Number(trade.margin_used) > 0 || Number.isFinite(trade.pnl_percentage))
+        ? calculateTradePnLPercentage(trade)
+        : null;
+
     // Filter trades
     const filteredTrades = computed(() => {
       let result = [...props.trades];
@@ -342,6 +357,12 @@ export default {
       result.sort((a, b) => {
         let aVal = a[sortColumn.value];
         let bVal = b[sortColumn.value];
+
+        // Sort by the displayed value, not the stored field
+        if (sortColumn.value === 'pnl_percentage') {
+          aVal = getPnLPercent(a);
+          bVal = getPnLPercent(b);
+        }
 
         // Handle timestamps
         if (sortColumn.value.includes('timestamp')) {
@@ -500,9 +521,12 @@ export default {
       clearFilters,
       getPnLClass,
       getDisplayPnL,
+      getPnLPercent,
+      isAllTrades,
       selectTrade,
       getStatusDisplay,
       formatCurrency,
+      formatPercentage,
       formatShortDate,
       editingTrade,
       editTrade(trade) {
