@@ -111,6 +111,7 @@ import {
 } from '../utils/calculations';
 import { formatCurrency, formatSignedCurrency, formatPercentage, formatDrawdownPct, pnlClass } from '../utils/formatters';
 import { useMonthFilter } from '../utils/useMonthFilter';
+import { useJournalStore } from '../stores/journal';
 
 export default {
   name: 'Dashboard',
@@ -132,6 +133,7 @@ export default {
     },
   },
   setup(props) {
+    const journal = useJournalStore();
     // Follows the newest year with trades until the user picks one
     const years = computed(() => getTradeYears(props.trades));
     const pickedYear = ref(null);
@@ -216,7 +218,8 @@ export default {
           rows: [
             amount('Gross profit', gross.totalProfit),
             amount('Gross loss', gross.totalLoss),
-            { label: 'Account equity', value: formatCurrency(calculateEndingAccountEquity(closed)) },
+            // the balance is shared, so it has no per-strategy value
+            ...(journal.strategy ? [] : [{ label: 'Account equity', value: formatCurrency(calculateEndingAccountEquity(closed)) }]),
             amount('Max drawdown', -fall.maxDrawdown),
             { label: 'Worst drawdown in %', value: formatDrawdownPct(fall.maxDrawdownPct) },
             {

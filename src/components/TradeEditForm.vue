@@ -11,7 +11,8 @@
     <fieldset>
       <legend>Trade</legend>
       <label class="field">Symbol<input v-model="formData.symbol" type="text" class="input" required placeholder="e.g. BTCUSD" /></label>
-      <label class="field">Strategy<input v-model="formData.strategy_name" type="text" class="input" placeholder="e.g. donchian_channel" /></label>
+      <label class="field">Strategy<input v-model="formData.strategy_name" type="text" class="input" list="strategy-names" placeholder="e.g. donchian_channel" /></label>
+      <datalist id="strategy-names"><option v-for="name in journal.strategies" :key="name" :value="name"></option></datalist>
       <label class="field">
         Status
         <select v-model="formData.status" class="select">
@@ -243,6 +244,7 @@ export default {
     };
 
     return {
+      journal,
       formData,
       entryDateStr,
       loading,

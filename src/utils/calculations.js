@@ -344,16 +344,17 @@ export function calculateEndingAccountEquity(trades, startingBalance = 0) {
 }
 
 /**
- * Calculate PnL aggregated by symbol
+ * Calculate PnL aggregated by symbol, or by another trade field such as strategy_name
  * @param {Array} trades - Array of trade objects
- * @returns {Array} Array of { symbol, pnl } objects
+ * @param {string} field - Trade field to group on; also the key holding the group name in each row
+ * @returns {Array} Array of { [field], pnl, ... } objects
  */
-export function calculatePnLBySymbol(trades) {
+export function calculatePnLBySymbol(trades, field = 'symbol') {
   const symbolMap = {};
 
   trades.forEach((trade) => {
     if (trade.status === 'CLOSED' || trade.status === 'PARTIAL_CLOSED') {
-      const symbol = trade.symbol || 'Unknown';
+      const symbol = trade[field] || 'Unknown';
       if (!symbolMap[symbol]) {
         symbolMap[symbol] = { 
           pnl: 0, 
@@ -389,7 +390,7 @@ export function calculatePnLBySymbol(trades) {
   });
 
   return Object.entries(symbolMap).map(([symbol, data]) => ({
-    symbol,
+    [field]: symbol,
     pnl: data.pnl,
     tradeCount: data.count,
     winRate: (data.wins / data.count) * 100,

@@ -286,3 +286,16 @@ test('symbol and month fees are a cost whatever their stored sign', () => {
   assert.equal(btc.avgLoss, -10);
   assert.equal(calculateMonthlyBreakdown(trades).reduce((sum, m) => sum + m.fees, 0), 3);
 });
+
+test('groups closed trades by strategy, with unnamed ones under Unknown', () => {
+  const rows = calculatePnLBySymbol([
+    { status: 'CLOSED', symbol: 'A', strategy_name: 'ema', pnl: 30 },
+    { status: 'PARTIAL_CLOSED', symbol: 'B', strategy_name: 'ema', pnl: -10 },
+    { status: 'CLOSED', symbol: 'A', pnl: 5 },
+    { status: 'OPEN', symbol: 'A', strategy_name: 'rsi', pnl: 99 },
+  ], 'strategy_name');
+  assert.deepEqual(
+    rows.map((r) => [r.strategy_name, r.tradeCount, r.pnl, r.winRate]),
+    [['ema', 2, 20, 50], ['Unknown', 1, 5, 100]]
+  );
+});

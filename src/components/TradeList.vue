@@ -13,13 +13,6 @@
         </select>
       </label>
       <label class="field">
-        Strategy
-        <select v-model="strategyFilter" class="select">
-          <option value="">All strategies</option>
-          <option v-for="strategy in uniqueStrategies" :key="strategy" :value="strategy">{{ strategy }}</option>
-        </select>
-      </label>
-      <label class="field">
         Closed from
         <input v-model="startDate" type="date" class="input" />
       </label>
@@ -197,7 +190,6 @@ export default {
       search: searchQuery,
       status: statusFilter,
       symbol: symbolFilter,
-      strategy: strategyFilter,
       startDate,
       endDate,
     } = storeToRefs(filters);
@@ -211,14 +203,13 @@ export default {
     }
 
     watch(
-      [searchQuery, statusFilter, symbolFilter, strategyFilter, startDate, endDate, sortColumn, sortDirection],
+      [searchQuery, statusFilter, symbolFilter, startDate, endDate, sortColumn, sortDirection],
       () => {
         if (!isAllTrades) return;
         const query = {};
         if (searchQuery.value) query.search = searchQuery.value;
         if (statusFilter.value) query.status = statusFilter.value;
         if (symbolFilter.value) query.symbol = symbolFilter.value;
-        if (strategyFilter.value) query.strategy = strategyFilter.value;
         if (startDate.value) query.from = startDate.value;
         if (endDate.value) query.to = endDate.value;
         if (sortColumn.value !== 'entry_timestamp') query.sort = sortColumn.value;
@@ -234,11 +225,8 @@ export default {
 
     // Get unique values for filters
     const uniqueSymbols = computed(() => {
-      return [...new Set(props.trades.map((t) => t.symbol))].filter(Boolean).sort();
-    });
-
-    const uniqueStrategies = computed(() => {
-      return [...new Set(props.trades.map((t) => t.strategy_name))].filter(Boolean).sort();
+      // from every strategy, so a chosen symbol keeps its <option> when the strategy changes
+      return [...new Set(journal.accountTrades.map((t) => t.symbol))].filter(Boolean).sort();
     });
 
     // Net return on margin; null when nothing is realized or there is no margin to divide by
@@ -285,11 +273,6 @@ export default {
           result = result.filter((t) => t.symbol === symbolFilter.value);
         }
 
-        // Strategy filter
-        if (strategyFilter.value) {
-          result = result.filter((t) => t.strategy_name === strategyFilter.value);
-        }
-
         // Date range filter: compare IST calendar days as YYYY-MM-DD strings
         if (startDate.value || endDate.value) {
           result = result.filter((t) => {
@@ -326,7 +309,6 @@ export default {
       return !!(
         searchQuery.value ||
         symbolFilter.value ||
-        strategyFilter.value ||
         startDate.value ||
         endDate.value
       );
@@ -446,7 +428,7 @@ export default {
       return (totalItems.value - endIndex.value) * rowHeight.value;
     });
 
-    const filterKey = () => [searchQuery.value, statusFilter.value, symbolFilter.value, strategyFilter.value, startDate.value, endDate.value];
+    const filterKey = () => [journal.strategy, searchQuery.value, statusFilter.value, symbolFilter.value, startDate.value, endDate.value];
     watch(filterKey, () => {
       if (containerRef.value) containerRef.value.scrollTop = 0;
     });
@@ -458,7 +440,6 @@ export default {
       columns,
       searchQuery,
       symbolFilter,
-      strategyFilter,
       startDate,
       endDate,
       sortColumn,
@@ -466,7 +447,6 @@ export default {
       selectedId,
       selectedTrade,
       uniqueSymbols,
-      uniqueStrategies,
       filteredTrades,
       hasActiveFilters,
       sortBy,

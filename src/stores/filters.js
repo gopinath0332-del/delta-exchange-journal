@@ -5,7 +5,6 @@ export const useTradeFiltersStore = defineStore('tradeFilters', {
     search: '',
     status: '',
     symbol: '',
-    strategy: '',
     startDate: '',
     endDate: '',
     sortColumn: 'entry_timestamp',
@@ -16,7 +15,6 @@ export const useTradeFiltersStore = defineStore('tradeFilters', {
       this.search = typeof query.search === 'string' ? query.search : '';
       this.status = typeof query.status === 'string' ? query.status : '';
       this.symbol = typeof query.symbol === 'string' ? query.symbol : '';
-      this.strategy = typeof query.strategy === 'string' ? query.strategy : '';
       this.startDate = typeof query.from === 'string' ? query.from : '';
       this.endDate = typeof query.to === 'string' ? query.to : '';
       this.sortColumn = typeof query.sort === 'string' ? query.sort : 'entry_timestamp';
@@ -26,7 +24,6 @@ export const useTradeFiltersStore = defineStore('tradeFilters', {
     clear() {
       this.search = '';
       this.symbol = '';
-      this.strategy = '';
       this.startDate = '';
       this.endDate = '';
     },

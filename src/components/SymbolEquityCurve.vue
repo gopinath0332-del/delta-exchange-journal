@@ -1,21 +1,21 @@
 <template>
   <section class="panel">
     <div class="panel-head">
-      <h2>{{ stats ? `${stats.symbol} against the rest` : 'Symbols' }}</h2>
-      <span class="small">Pick a symbol to bring its line forward</span>
+      <h2>{{ stats ? stats[field] + (symbols.length > 1 ? ' against the rest' : '') : field === 'symbol' ? 'Symbols' : 'Strategies' }}</h2>
+      <span v-if="symbols.length > 1" class="small">Pick a {{ noun }} to bring its line forward</span>
     </div>
     <p v-if="!stats" class="empty-state">No closed trades this year</p>
     <template v-else>
-      <div class="picks" role="group" aria-label="Symbol">
+      <div class="picks" role="group" :aria-label="noun">
         <button
           v-for="symbol in symbols"
-          :key="symbol.symbol"
+          :key="symbol[field]"
           type="button"
           class="btn"
-          :aria-pressed="symbol.symbol === stats.symbol"
-          @click="picked = symbol.symbol"
+          :aria-pressed="symbol[field] === stats[field]"
+          @click="picked = symbol[field]"
         >
-          <span class="key-line" aria-hidden="true"></span>{{ symbol.symbol }}
+          <span class="key-line" aria-hidden="true"></span>{{ symbol[field] }}
         </button>
       </div>
       <div class="stat-grid">
@@ -27,7 +27,7 @@
       </div>
     </template>
     <div v-show="stats" class="chart lines">
-      <canvas ref="canvas" role="img" :aria-label="`Running net PnL by symbol, ${stats?.symbol} highlighted`"></canvas>
+      <canvas ref="canvas" role="img" :aria-label="`Running net PnL by ${noun}, ${stats?.[field]} highlighted`"></canvas>
     </div>
   </section>
 </template>
@@ -44,23 +44,25 @@ export default {
   components: { StatsCard },
   props: {
     trades: { type: Array, required: true },
+    field: { type: String, default: 'symbol' }, // or 'strategy_name'
   },
   setup(props) {
     const canvas = ref(null);
+    const noun = props.field === 'symbol' ? 'symbol' : 'strategy';
     const picked = ref('');
-    const symbols = computed(() => calculatePnLBySymbol(props.trades).sort((a, b) => b.pnl - a.pnl));
-    const stats = computed(() => symbols.value.find((s) => s.symbol === picked.value) ?? symbols.value[0]);
+    const symbols = computed(() => calculatePnLBySymbol(props.trades, props.field).sort((a, b) => b.pnl - a.pnl));
+    const stats = computed(() => symbols.value.find((s) => s[props.field] === picked.value) ?? symbols.value[0]);
 
-    useChart(canvas, () => [props.trades, stats.value?.symbol], (t) => {
+    useChart(canvas, () => [props.trades, stats.value?.[props.field]], (t) => {
       const all = calculateCumulativePnL(props.trades);
       if (!all.length) return null;
       const first = istParts(all[0].date);
       const last = istParts(all.at(-1).date);
       const end = istDate(last.year, last.month, last.date + 1).getTime();
 
-      const datasets = symbols.value.map(({ symbol }) => {
-        const active = symbol === stats.value.symbol;
-        const points = calculateCumulativePnL(props.trades.filter((trade) => (trade.symbol || 'Unknown') === symbol));
+      const datasets = symbols.value.map(({ [props.field]: symbol }) => {
+        const active = symbol === stats.value[props.field];
+        const points = calculateCumulativePnL(props.trades.filter((trade) => (trade[props.field] || 'Unknown') === symbol));
         const data = points.map((p) => ({ x: p.date.getTime(), y: p.cumulativePnL, date: p.date }));
         return {
           label: symbol,
@@ -92,7 +94,7 @@ export default {
       };
     });
 
-    return { canvas, picked, symbols, stats, formatCurrency, formatPercentage, pnlClass };
+    return { canvas, noun, picked, symbols, stats, formatCurrency, formatPercentage, pnlClass };
   },
 };
 </script>

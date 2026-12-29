@@ -96,6 +96,11 @@
       <SymbolPerformanceTable :trades="closedTrades" />
     </template>
 
+    <template v-else-if="activeSubTab === 'strategies'">
+      <SymbolEquityCurve :trades="closedTrades" field="strategy_name" />
+      <SymbolPerformanceTable :trades="closedTrades" field="strategy_name" />
+    </template>
+
     <template v-else>
       <TimeAnalysis :trades="closedTrades" />
 
@@ -186,6 +191,7 @@ export default {
     const subTabs = [
       { id: 'performance', label: 'Performance' },
       { id: 'symbols', label: 'Symbols' },
+      { id: 'strategies', label: 'Strategies' },
       { id: 'behaviour', label: 'Behaviour and costs' },
     ];
 

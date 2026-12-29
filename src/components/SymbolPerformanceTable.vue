@@ -1,7 +1,7 @@
 <template>
   <section class="panel">
     <div class="panel-head">
-      <h2>All symbols</h2>
+      <h2>{{ field === 'symbol' ? 'All symbols' : 'All strategies' }}</h2>
       <span class="small">Select a heading to sort</span>
     </div>
     <p v-if="!sortedStats.length" class="empty-state">No closed trades this year</p>
@@ -10,10 +10,10 @@
         <thead>
           <tr>
             <th
-              v-for="col in [{ key: 'symbol', label: 'Symbol' }, ...columns]"
+              v-for="col in [{ key: field, label: field === 'symbol' ? 'Symbol' : 'Strategy' }, ...columns]"
               :key="col.key"
               scope="col"
-              :class="{ num: col.key !== 'symbol' }"
+              :class="{ num: col.key !== field }"
               :aria-sort="sortKey === col.key ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined"
             >
               <button type="button" class="sort-btn" @click="toggleSort(col.key)">
@@ -23,8 +23,8 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="stat in sortedStats" :key="stat.symbol">
-            <th scope="row">{{ stat.symbol }}</th>
+          <tr v-for="stat in sortedStats" :key="stat[field]">
+            <th scope="row">{{ stat[field] }}</th>
             <td v-for="col in columns" :key="col.key" class="num" :class="col.colored && pnlClass(stat[col.key])">
               {{ col.format(stat[col.key]) }}
             </td>
@@ -47,6 +47,7 @@ export default {
       type: Array,
       required: true,
     },
+    field: { type: String, default: 'symbol' }, // or 'strategy_name'
   },
   setup(props) {
     const sortKey = ref('pnl');
@@ -71,13 +72,13 @@ export default {
         sortDir.value = sortDir.value === 'asc' ? 'desc' : 'asc';
       } else {
         sortKey.value = key;
-        // Default to descending for numeric columns, ascending for symbol
-        sortDir.value = key === 'symbol' ? 'asc' : 'desc';
+        // Default to descending for numeric columns, ascending for names
+        sortDir.value = key === props.field ? 'asc' : 'desc';
       }
     };
 
     const sortedStats = computed(() => {
-      const stats = calculatePnLBySymbol(props.trades);
+      const stats = calculatePnLBySymbol(props.trades, props.field);
       const key = sortKey.value;
       const dir = sortDir.value === 'asc' ? 1 : -1;
 
@@ -91,8 +92,8 @@ export default {
         if (valA === null || valA === undefined) valA = -Number.MAX_VALUE;
         if (valB === null || valB === undefined) valB = -Number.MAX_VALUE;
 
-        // String comparison for symbol
-        if (key === 'symbol') {
+        // String comparison for names
+        if (key === props.field) {
           return dir * String(valA).localeCompare(String(valB));
         }
 

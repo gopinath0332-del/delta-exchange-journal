@@ -40,6 +40,18 @@
         </button>
       </div>
 
+      <!-- On phones it leaves the settings while a strategy is picked, so the filter is never hidden -->
+      <select
+        v-if="journal.strategies.length > 1 || journal.strategy"
+        v-model="journal.strategy"
+        class="select strategy"
+        :class="{ extra: !journal.strategy }"
+        aria-label="Strategy"
+      >
+        <option value="">All strategies</option>
+        <option v-for="name in journal.strategies" :key="name" :value="name">{{ name }}</option>
+      </select>
+
       <nav class="nav" aria-label="Main">
         <RouterLink v-for="page in pages" :key="page.to" :to="page.to" @click="isMenuOpen = false">
           <AppIcon :name="page.icon" />{{ page.label }}
@@ -48,7 +60,7 @@
 
       <TradeCounter
         class="extra"
-        :totalTrades="journal.trades.length"
+        :totalTrades="journal.accountTrades.length"
         :profileMode="journal.profileMode"
         :disabled="journal.loading"
       />
@@ -225,6 +237,10 @@ export default {
 
 .settings-toggle {
   display: none;
+}
+
+.strategy {
+  flex: none;
 }
 
 .nav {

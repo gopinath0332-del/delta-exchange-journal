@@ -29,10 +29,10 @@ Single test file: `node --test tests/calculations.test.js`.
 src/
   main.js                 createApp + Pinia + router
   router.js               hash-history routes; every page is lazy-loaded
-  App.vue                 side panel (Live/Paper, Trades/Options, pages, trade counter, $/₹, theme); top + bottom bar at ≤900px; <RouterView> in <KeepAlive>
+  App.vue                 side panel (Live/Paper, Trades/Options, strategy, pages, trade counter, $/₹, theme); top + bottom bar at ≤900px; <RouterView> in <KeepAlive>
   stores/
-    journal.js            Pinia store: profileMode, activeCollection, the ONE trades subscription, loading/error
-    filters.js            Pinia store: TradeList filters, synced with the URL query (?search=&status=&symbol=&strategy=&from=&to=&sort=&order=)
+    journal.js            Pinia store: profileMode, activeCollection, strategy, the ONE trades subscription, loading/error
+    filters.js            Pinia store: TradeList filters, synced with the URL query (?search=&status=&symbol=&from=&to=&sort=&order=)
   firebase/
     config.js             initializeApp from VITE_FIREBASE_* env vars
     constants.js          TRADE_COLLECTION = 'noStoplossTrades', OPTIONS_COLLECTION = 'options'
@@ -58,7 +58,9 @@ Routes: `/dashboard` (default), `/analytics`, `/trades`, `/calendar`. To add a p
 
 - **Data flow:** `useJournalStore()` holds the only live subscription. `App.vue` starts it, and
   it restarts when `activeCollection` changes. Read `journal.trades` (already filtered by the
-  Live/Paper `profileMode`) rather than calling `subscribeToTrades` from a component.
+  Live/Paper `profileMode` and the picked `strategy`) rather than calling `subscribeToTrades` from a
+  component. Figures that belong to the whole account, such as the trade counter, use
+  `journal.accountTrades`. Strategies are read from the trades; never hard-code their names.
 - **Firestore access goes through `src/firebase/*`.** Components never import `firebase/firestore`
   directly. Pass `journal.activeCollection` as the collection name; never hard-code `'noStoplossTrades'`.
 - **Math goes in `src/utils/calculations.js`** as pure functions taking a trades array, with a test

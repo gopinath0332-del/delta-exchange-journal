@@ -12,9 +12,27 @@ export const useJournalStore = defineStore('journal', () => {
   const routeScrollPositions = ref({});
   let unsubscribe = null;
 
-  const trades = computed(() => allTrades.value.filter(
+  // Every strategy on the Live or Paper account, for figures that belong to the whole account
+  const accountTrades = computed(() => allTrades.value.filter(
     trade => (trade.mode || 'LIVE').toUpperCase() === profileMode.value
   ));
+
+  const strategies = computed(() =>
+    [...new Set(accountTrades.value.map((trade) => trade.strategy_name))].filter(Boolean).sort()
+  );
+  // Reads as all strategies ('') while the picked one has no trades in this account or collection
+  const pickedStrategy = ref(localStorage.getItem('journal.strategy') || '');
+  const strategy = computed({
+    get: () => (strategies.value.includes(pickedStrategy.value) ? pickedStrategy.value : ''),
+    set: (name) => {
+      pickedStrategy.value = name;
+      localStorage.setItem('journal.strategy', name);
+    },
+  });
+
+  const trades = computed(() => (strategy.value
+    ? accountTrades.value.filter((trade) => trade.strategy_name === strategy.value)
+    : accountTrades.value));
 
   const setProfileMode = (mode) => {
     profileMode.value = mode.toUpperCase();
@@ -54,6 +72,9 @@ export const useJournalStore = defineStore('journal', () => {
     profileMode,
     activeCollection,
     allTrades,
+    accountTrades,
+    strategies,
+    strategy,
     trades,
     loading,
     error,
