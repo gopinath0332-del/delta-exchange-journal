@@ -5,7 +5,8 @@ Guide for AI coding agents (Claude Code, Codex, Cursor, Copilot, …) and new co
 
 A single-page trading journal for Delta Exchange trades: Vue 3 + Vite, data in Firebase
 Firestore (real-time `onSnapshot`), charts with Chart.js. There is no backend of our own;
-the browser talks to Firestore directly. It deploys to GitHub Pages.
+the browser talks to Firestore directly. It deploys to GitHub Pages (under
+`/delta-exchange-journal/`) and Vercel (at `/`); `vite.config.js` picks the `base` for each.
 
 ## Commands
 
