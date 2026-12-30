@@ -31,6 +31,7 @@
             <span>
               <strong>{{ trade.symbol }}</strong>
               <span v-if="trade.status === 'OPEN'" class="small">{{ formatPosition(trade.entry_side) }} at {{ formatPrice(trade.entry_price) }}</span>
+              <span v-else-if="view === 'closed'" class="small">Closed {{ formatShortDate(trade.exit_timestamp) }}</span>
               <span v-else class="small">{{ formatShortDate(trade.entry_timestamp) }}{{ trade.days_held != null ? `, held ${trade.days_held}d` : '' }}</span>
             </span>
             <span v-if="trade.status === 'OPEN'" class="end">
@@ -78,6 +79,7 @@
                 <button type="button" class="row-btn" :aria-label="`Details for ${trade.symbol}`">{{ trade.symbol }}</button>
               </th>
               <td v-else-if="column.key === 'entry_timestamp'">{{ formatShortDate(trade.entry_timestamp) }}</td>
+              <td v-else-if="column.key === 'exit_timestamp'">{{ formatShortDate(trade.exit_timestamp) }}</td>
               <td v-else-if="column.key === 'entry'">{{ formatPosition(trade.entry_side) }} {{ formatPrice(trade.entry_price) }}</td>
               <td v-else-if="column.key === 'side'">{{ formatPosition(trade.entry_side) }}</td>
               <td v-else-if="column.key === 'pnl'" class="num" :class="trade.status !== 'OPEN' && pnlClass(getTradePnL(trade))">
@@ -137,6 +139,7 @@ import { TRADE_COLLECTION } from '../firebase/constants';
 const VIEWS = {
   all: ['symbol', 'entry_timestamp', 'pnl', 'pnl_percentage', 'r_multiple', 'days_held', 'margin_used', 'status'],
   open: ['symbol', 'entry', 'margin_used', 'entry_timestamp'],
+  closed: ['symbol', 'side', 'exit_timestamp', 'pnl', 'pnl_percentage', 'margin_used', 'days_held'],
   day: ['symbol', 'side', 'pnl', 'pnl_percentage', 'r_multiple', 'days_held', 'margin_used'],
 };
 const RIGHT_ALIGNED = ['pnl', 'pnl_percentage', 'r_multiple', 'days_held', 'margin_used', 'status'];
@@ -195,7 +198,7 @@ export default {
     } = storeToRefs(filters);
     const { sortColumn, sortDirection } = isAllTrades
       ? storeToRefs(filters)
-      : { sortColumn: ref('entry_timestamp'), sortDirection: ref('desc') };
+      : { sortColumn: ref(props.view === 'closed' ? 'exit_timestamp' : 'entry_timestamp'), sortDirection: ref('desc') };
 
     if (isAllTrades) {
       filters.applyQuery(route.query);
@@ -333,6 +336,7 @@ export default {
         entry: 'Entry',
         side: 'Side',
         entry_timestamp: props.view === 'open' ? 'Opened' : 'Entry date',
+        exit_timestamp: 'Closed',
         pnl: 'PnL',
         pnl_percentage: 'PnL %',
         r_multiple: 'R',
@@ -350,7 +354,7 @@ export default {
 
     // Options have neither, so the second line falls back to the margin or premium
     const phoneNote = (trade) =>
-      [getPnLPercent(trade) != null && formatPercentage(getPnLPercent(trade)), trade.r_multiple != null && formatR(trade)]
+      [getPnLPercent(trade) != null && formatPercentage(getPnLPercent(trade)), props.view === 'closed' ? formatCurrency(getMargin(trade)) : trade.r_multiple != null && formatR(trade)]
         .filter(Boolean).join(', ') || formatCurrency(getMargin(trade));
     const formatR = (trade) => (trade.r_multiple != null ? `${trade.r_multiple.toFixed(2)}R` : '–');
 

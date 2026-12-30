@@ -52,6 +52,14 @@
       <PnLBreakdown class="symbols" :trades="closedTrades" />
     </div>
 
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Recently closed</h2>
+        <RouterLink v-if="recentlyClosed.length" :to="{ path: '/trades', query: { status: 'CLOSED' } }">See all</RouterLink>
+      </div>
+      <TradeList :trades="recentlyClosed" view="closed" />
+    </section>
+
     <div class="panel-row">
       <section class="panel symbols">
         <div class="panel-head">
@@ -148,6 +156,13 @@ export default {
     const closedTrades = computed(() =>
       inYear.value.filter((t) => t.status === 'CLOSED' || t.status === 'PARTIAL_CLOSED')
     );
+    // Cut to five here, not with TradeList's limit, so sorting a column keeps the same trades
+    const recentlyClosed = computed(() =>
+      closedTrades.value
+        .filter((t) => t.status === 'CLOSED')
+        .sort((a, b) => getTradeDate(b) - getTradeDate(a))
+        .slice(0, 5)
+    );
     const openTrades = computed(() => inYear.value.filter((t) => t.status === 'OPEN'));
 
     const period = ref('year');
@@ -236,6 +251,7 @@ export default {
       years,
       closedTrades,
       openTrades,
+      recentlyClosed,
       period,
       month,
       months,
