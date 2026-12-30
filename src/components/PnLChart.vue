@@ -15,46 +15,48 @@ import {
   calculateCumulativePnL,
   calculateDailyPnLMap,
   calculateDrawdown,
+  calculateWeeklyPnLMap,
   getTradePnL,
   istDate,
   istParts,
+  weekStart,
 } from '../utils/calculations';
 import { formatAxisCurrency, formatCurrency, formatDate, formatDrawdownPct, formatSignedCurrency } from '../utils/formatters';
 
-const HALF_DAY = 43200000;
+const DAY = 86400000;
+const BELOW = {
+  days: 'the result of each trading day',
+  weeks: 'the result of each week',
+  drawdown: 'the drawdown from the last high',
+};
 
-/** Running net PnL with a second strip under it on the same dates: each day's result, or the drawdown. */
+/** Running net PnL with a second strip under it on the same dates: each day's or week's result, or the drawdown. */
 export default {
   name: 'PnLChart',
   props: {
     trades: { type: Array, required: true },
-    below: { type: String, default: 'days', validator: (v) => ['days', 'drawdown'].includes(v) },
+    below: { type: String, default: 'days', validator: (v) => v in BELOW },
     percent: { type: Boolean, default: false }, // drawdown strip in % instead of money
   },
   setup(props) {
     const canvas = ref(null);
     const points = computed(() => calculateCumulativePnL(props.trades));
     const label = computed(() =>
-      `Running net PnL, with ${props.below === 'days' ? 'the result of each trading day' : 'the drawdown from the last high'} below it`
+      `Running net PnL, with ${BELOW[props.below]} below it`
     );
 
-    const dayBars = (t, byDay) => {
-      const color = (ctx) => (ctx.raw?.y < 0 ? t.loss : t.profit);
-      return {
-        type: 'bar',
-        yAxisID: 'below',
-        // one entry per trade so indexes match the line; only the last trade of a day draws the bar
-        data: points.value.map(({ date }, i) => {
-          const { key, year, month, date: day } = istParts(date);
-          const next = points.value[i + 1];
-          const isLast = !next || istParts(next.date).key !== key;
-          return { x: istDate(year, month, day).getTime() + HALF_DAY, y: isLast ? byDay[key] : null };
-        }),
-        backgroundColor: color,
-        maxBarThickness: 16,
-        minBarLength: 2,
-      };
-    };
+    // one bar per entry of `totals`, keyed by the first day it covers
+    const pnlBars = (t, totals, days) => ({
+      type: 'bar',
+      yAxisID: 'below',
+      data: Object.entries(totals).map(([key, y]) => {
+        const { year, month, date } = istParts(key);
+        return { x: istDate(year, month, date).getTime() + (days * DAY) / 2, y };
+      }),
+      backgroundColor: (ctx) => (ctx.raw?.y < 0 ? t.loss : t.profit),
+      maxBarThickness: 28,
+      minBarLength: 2,
+    });
 
     const drawdownLine = (t, series) => ({
       yAxisID: 'below',
@@ -70,11 +72,29 @@ export default {
       const list = points.value;
       if (!list.length) return null;
 
-      const showDays = props.below === 'days';
+      const showWeeks = props.below === 'weeks';
+      const showBars = props.below !== 'drawdown';
       const byDay = calculateDailyPnLMap(props.trades);
+      const byWeek = calculateWeeklyPnLMap(props.trades);
+      const weekKey = (date) => istParts(weekStart(date)).key;
       const { series } = calculateDrawdown(props.trades);
       const first = istParts(list[0].date);
       const last = istParts(list.at(-1).date);
+      // whole weeks, so the first and last bars are not cut off
+      const [start, end] = showWeeks
+        ? [weekStart(list[0].date).getTime(), weekStart(list.at(-1).date).getTime() + 7 * DAY]
+        : [istDate(first.year, first.month, first.date).getTime(), istDate(last.year, last.month, last.date + 1).getTime()];
+      const totals = showWeeks ? byWeek : byDay;
+      const barLow = Math.min(0, ...Object.values(totals));
+      const barHigh = Math.max(0, ...Object.values(totals));
+      // largest 1, 2 or 5 step under the biggest bar; Chart.js's own steps may label only $0 on a strip this short
+      const peak = Math.max(barHigh, -barLow);
+      const unit = 10 ** Math.floor(Math.log10(peak));
+      const barStep = [5, 2, 1].find((n) => n * unit <= peak) * unit;
+      const barTicks = [{ value: 0 }];
+      for (let v = barStep; v <= barHigh && barStep; v += barStep) barTicks.push({ value: v });
+      for (let v = -barStep; v >= barLow && barStep; v -= barStep) barTicks.unshift({ value: v });
+      const barRoom = (barHigh - barLow) * 0.07;
       const low = Math.min(0, ...list.map((p) => p.cumulativePnL));
       const high = Math.max(0, ...list.map((p) => p.cumulativePnL));
 
@@ -93,11 +113,11 @@ export default {
               segment: { borderColor: (ctx) => (ctx.p1.parsed.y < 0 ? t.loss : t.profit) },
               fill: { target: 'origin', above: alpha(t.profit, 0.13), below: alpha(t.loss, 0.13) },
             },
-            showDays ? dayBars(t, byDay) : drawdownLine(t, series),
+            showBars ? pnlBars(t, totals, showWeeks ? 7 : 1) : drawdownLine(t, series),
           ],
         },
         options: {
-          interaction: { mode: 'index', axis: 'x', intersect: false },
+          interaction: { mode: showBars ? 'firstDataset' : 'index', axis: 'x', intersect: false },
           plugins: {
             tooltip: tooltip(t, {
               filter: (item) => item.datasetIndex === 0,
@@ -108,7 +128,8 @@ export default {
                   const { drawdown, drawdownPct } = series[dataIndex];
                   return [
                     `Running total: ${formatCurrency(parsed.y)}`,
-                    showDays
+                    ...(showWeeks ? [`Whole week: ${formatSignedCurrency(byWeek[weekKey(date)])}`] : []),
+                    showBars
                       ? `Whole day: ${formatSignedCurrency(byDay[istParts(date).key])}`
                       : `Drawdown: ${formatCurrency(drawdown)}${drawdownPct === null ? '' : ` (${formatDrawdownPct(-drawdownPct)})`}`,
                   ];
@@ -125,28 +146,25 @@ export default {
             }),
           },
           scales: {
-            x: timeAxis(
-              t,
-              istDate(first.year, first.month, first.date).getTime(),
-              istDate(last.year, last.month, last.date + 1).getTime(),
-            ),
+            // the range already covers whole bars, so skip the side padding bar charts add
+            x: { ...timeAxis(t, start, end), offset: false },
             // first in the stack is drawn at the bottom
             below: moneyAxis(t, {
               stack: 'pnl',
               stackWeight: 1,
-              offset: showDays,
-              max: showDays ? undefined : 0,
-              grid: { color: (ctx) => (ctx.tick?.value === 0 ? t.muted : showDays ? 'transparent' : t.grid) },
+              min: showBars ? barLow - barRoom : undefined,
+              max: showBars ? barHigh + barRoom : 0,
+              afterBuildTicks: (axis) => { if (showBars) axis.ticks = barTicks; },
+              grid: { color: (ctx) => (ctx.tick?.value === 0 ? t.muted : t.grid) },
               ticks: {
                 color: t.muted,
-                display: !showDays,
                 maxTicksLimit: 3,
                 callback: (v) => (props.percent ? `${+v.toFixed(1)}%` : formatAxisCurrency(v)),
               },
             }),
             y: moneyAxis(t, {
               stack: 'pnl',
-              stackWeight: showDays ? 5 : 2.4,
+              stackWeight: showBars ? 2 : 2.4,
               // a little room under the lowest point, without spending a whole tick step on it
               min: low - (high - low) * 0.07,
               ticks: { color: t.muted, maxTicksLimit: 8, includeBounds: false, callback: (v) => formatAxisCurrency(v) },
@@ -162,8 +180,9 @@ export default {
 </script>
 
 <style scoped>
-.days {
-  height: 380px;
+.days,
+.weeks {
+  height: 460px;
 }
 
 .drawdown {
@@ -171,9 +190,13 @@ export default {
 }
 
 @media (max-width: 640px) {
-  .days,
   .drawdown {
     height: 260px;
+  }
+
+  .days,
+  .weeks {
+    height: 330px;
   }
 }
 </style>

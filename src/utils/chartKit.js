@@ -1,6 +1,6 @@
 // Shared Chart.js setup. Import this only from chart components so the charts chunk stays lazy.
 import { onBeforeUnmount, onMounted, watch } from 'vue';
-import { Chart, registerables } from 'chart.js';
+import { Chart, Interaction, registerables } from 'chart.js';
 import { chartTheme, dateTicks } from './chartTheme';
 import { formatAxisCurrency, formatDate } from './formatters';
 
@@ -10,6 +10,15 @@ Chart.defaults.font.family = 'Archivo, "Helvetica Neue", Arial, sans-serif';
 Chart.defaults.maintainAspectRatio = false; // every chart sits in a .chart box with a height
 Chart.defaults.plugins.legend.display = false;
 Chart.defaults.animation = false;
+
+// Hover follows the first dataset only, for charts whose other datasets have fewer points
+Interaction.modes.firstDataset = (chart, event) => {
+  const { data } = chart.getDatasetMeta(0);
+  if (!data.length) return [];
+  const distance = (i) => Math.abs(data[i].x - event.x);
+  const index = data.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0);
+  return [{ element: data[index], datasetIndex: 0, index }];
+};
 
 /** Draw `build(theme)` on the canvas and redraw when `source` changes. Build may return null for no data. */
 export function useChart(canvas, source, build) {

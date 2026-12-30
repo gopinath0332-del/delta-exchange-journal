@@ -29,7 +29,7 @@
 
       <div class="panel-head">
         <span class="small">
-          Running total, with each trading day below it
+          Running total, with each {{ period === 'year' ? 'week' : 'trading day' }} below it
           <template v-if="period === 'month'">
             · <strong :class="pnlClass(chartPnL)">{{ formatSignedCurrency(chartPnL) }}</strong>
           </template>
@@ -44,7 +44,7 @@
           </div>
         </div>
       </div>
-      <PnLChart :trades="chartTrades" />
+      <PnLChart :trades="chartTrades" :below="period === 'year' ? 'weeks' : 'days'" />
     </section>
 
     <div class="panel-row">

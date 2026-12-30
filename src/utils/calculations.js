@@ -29,6 +29,12 @@ export function istParts(value) {
 export const istDate = (year, month, date = 1) =>
   new Date(Date.UTC(year, month, date) - IST_OFFSET_MS);
 
+// Midnight IST on the Monday of the week that holds this date
+export const weekStart = (value) => {
+  const { year, month, date, day } = istParts(value);
+  return istDate(year, month, date - ((day + 6) % 7));
+};
+
 // A datetime-local value typed as IST
 export const fromISTInput = (value) => new Date(`${value}+05:30`);
 
@@ -807,6 +813,20 @@ export function calculateDailyPnLMap(trades) {
     }
   });
   return dailyMap;
+}
+
+/**
+ * Calculate PnL mapped by week, Monday to Sunday
+ * @param {Array} trades - Array of trade objects
+ * @returns {Object} Map of the Monday's "YYYY-MM-DD" -> totalPnL
+ */
+export function calculateWeeklyPnLMap(trades) {
+  const weeklyMap = {};
+  Object.entries(calculateDailyPnLMap(trades)).forEach(([dateKey, pnl]) => {
+    const { key } = istParts(weekStart(dateKey));
+    weeklyMap[key] = (weeklyMap[key] || 0) + pnl;
+  });
+  return weeklyMap;
 }
 
 /**

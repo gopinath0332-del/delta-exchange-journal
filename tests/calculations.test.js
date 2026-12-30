@@ -8,6 +8,7 @@ import {
   fromISTInput,
   calculateMonthlyBreakdown,
   calculateDailyPnLMap,
+  calculateWeeklyPnLMap,
   calculateTimeBasedPerformance,
   calculateEndingAccountEquity,
   getTradeGrossPnL,
@@ -143,6 +144,16 @@ test('buckets by the IST day, month and hour on any device timezone', () => {
   const { byDay, byHour } = calculateTimeBasedPerformance(trades);
   assert.equal(byDay.find((d) => d.name === 'Tuesday').total, 1);
   assert.equal(byHour[0].total, 1);
+});
+
+test('groups weekly PnL from Monday to Sunday in IST, across a year end', () => {
+  const closed = (exit_timestamp, pnl) => ({ status: 'CLOSED', exit_timestamp, pnl });
+  const trades = [
+    closed('2026-12-27T18:00:00Z', 1), // Sunday 23:30 IST
+    closed('2026-12-27T19:00:00Z', 2), // Monday 00:30 IST
+    closed('2027-01-03T12:00:00Z', 4), // Sunday of the same week
+  ];
+  assert.deepEqual(calculateWeeklyPnLMap(trades), { '2026-12-21': 1, '2026-12-28': 6 });
 });
 
 test('round-trips a datetime-local value as IST', () => {
