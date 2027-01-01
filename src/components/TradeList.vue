@@ -105,10 +105,10 @@
     <!-- Details: beside the list on wide screens, in a dialog elsewhere -->
     <template v-if="selectedTrade">
       <aside v-if="isAllTrades && isWide" class="panel details" aria-label="Trade details">
-        <TradeCard :trade="selectedTrade" @close="selectedId = null" @edit="editTrade(selectedTrade)" @copy="copyTrade(selectedTrade)" />
+        <TradeCard :trade="selectedTrade" @close="selectedId = null" @edit="editTrade(selectedTrade)" @copy="copyTrade(selectedTrade)" :replayable="isFutures" @replay="replayingTrade = selectedTrade" />
       </aside>
       <AppModal v-else class="narrow" label="Trade details" @close="selectedId = null">
-        <TradeCard class="in-modal" :trade="selectedTrade" @close="selectedId = null" @edit="editTrade(selectedTrade)" @copy="copyTrade(selectedTrade)" />
+        <TradeCard class="in-modal" :trade="selectedTrade" @close="selectedId = null" @edit="editTrade(selectedTrade)" @copy="copyTrade(selectedTrade)" :replayable="isFutures" @replay="replayingTrade = selectedTrade" />
       </AppModal>
     </template>
 
@@ -119,11 +119,15 @@
     <AppModal v-if="copyingTrade" label="Copy trade" @close="copyingTrade = null">
       <TradeEditForm :trade="copyingTrade" copy-mode @updated="copyingTrade = null" @cancel="copyingTrade = null" />
     </AppModal>
+
+    <AppModal v-if="replayingTrade" label="Trade replay" @close="replayingTrade = null">
+      <TradeReplay :trade="replayingTrade" @close="replayingTrade = null" />
+    </AppModal>
   </div>
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
 import AppModal from './AppModal.vue';
@@ -164,6 +168,7 @@ export default {
     AppModal,
     TradeCard,
     TradeEditForm,
+    TradeReplay: defineAsyncComponent(() => import('./TradeReplay.vue')), // keeps Chart.js out of the Trades page
   },
   props: {
     trades: {
@@ -225,6 +230,8 @@ export default {
     const selectedTrade = computed(() => props.trades.find((t) => t.id === selectedId.value) ?? null);
     const editingTrade = ref(null);
     const copyingTrade = ref(null);
+    const replayingTrade = ref(null);
+    const isFutures = computed(() => journal.activeCollection === TRADE_COLLECTION);
 
     // Get unique values for filters
     const uniqueSymbols = computed(() => {
@@ -470,6 +477,8 @@ export default {
       formatShortDate,
       editingTrade,
       copyingTrade,
+      replayingTrade,
+      isFutures,
       editTrade(trade) {
         editingTrade.value = trade;
       },

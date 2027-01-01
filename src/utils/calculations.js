@@ -1096,3 +1096,106 @@ export function buildHistogram(values) {
     above: values.filter((v) => v > max).length,
   };
 }
+
+const REPLAY_STEPS = { '1m': 1, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '4h': 240, '1d': 1440 };
+const REPLAY_PAD = 10; // candles shown before the entry and after the exit
+
+const toMillis = (value) => {
+  const ms = (value?.toDate?.() ?? new Date(value ?? NaN)).getTime();
+  return Number.isNaN(ms) ? null : ms;
+};
+
+/**
+ * Entries and exits of a futures trade, oldest first. Uses the events array and falls back
+ * to the trade's own fields for whatever it lacks. Sizes are in contracts; Infinity closes the rest.
+ * @returns {Array<{type: 'entry'|'partial'|'exit', time: number, price: number, size: number, pnl: number|undefined}>}
+ */
+export function getTradeFills(trade) {
+  const events = Array.isArray(trade.events) ? trade.events : [];
+  const isEntry = (event) => String(event.action || '').includes('ENTRY');
+  const entryTime = toMillis(trade.entry_timestamp);
+  const closed = trade.status === 'CLOSED';
+
+  const entries = events.filter(isEntry);
+  const exits = events.filter((event) => !isEntry(event));
+  if (!entries.length) entries.push({});
+  if (!exits.length && closed) exits.push({});
+
+  const byTime = (a, b) => a.time - b.time;
+  const entryFills = entries.map((event) => ({
+    type: 'entry',
+    time: toMillis(event.timestamp) ?? entryTime,
+    price: Number(event.price || trade.entry_execution_price || trade.entry_price),
+    size: toFiniteNumber(event.order_size ?? trade.order_size),
+  })).sort(byTime);
+  const exitFills = exits.map((event) => {
+    const partial = /PARTIAL|MILESTONE/.test(event.action);
+    return {
+      type: partial ? 'partial' : 'exit',
+      time: Math.max(toMillis(event.timestamp) ?? toMillis(trade.exit_timestamp) ?? entryTime, entryFills[0].time),
+      price: Number(event.price || trade.exit_execution_price || trade.exit_price),
+      size: toFiniteNumber(event.order_size) || (partial ? 0 : Infinity),
+      pnl: typeof event.pnl === 'number' ? event.pnl : undefined,
+    };
+  }).sort(byTime);
+  // A closed trade holds nothing after its last exit, whatever sizes were recorded
+  if (closed) Object.assign(exitFills.at(-1), { type: 'exit', size: Infinity });
+
+  return [...entryFills, ...exitFills].sort(byTime);
+}
+
+/**
+ * Time range and candle size for a replay, in ms. Runs to now while part of the trade is still open.
+ * @returns {{start: number, end: number, resolution: string, step: number}}
+ */
+export function getReplayWindow(trade, now = Date.now()) {
+  const fills = getTradeFills(trade);
+  const held = fills.reduce((size, fill) => (fill.type === 'entry' ? size + fill.size : Math.max(0, size - fill.size)), 0);
+  const from = fills[0].time;
+  const to = trade.status === 'CLOSED' || (held === 0 && fills.at(-1).type !== 'entry') ? fills.at(-1).time : now;
+  const sizes = Object.entries(REPLAY_STEPS);
+  const [resolution, minutes] = sizes.find(([, size]) => (to - from) / (size * 60000) <= 150) ?? sizes.at(-1);
+  const step = minutes * 60000;
+  return { start: from - REPLAY_PAD * step, end: Math.min(now, to + REPLAY_PAD * step), resolution, step };
+}
+
+/**
+ * State of a futures trade at each candle's close. PnL is an estimate before fees and funding
+ * until a closed trade's last exit, then the journal's own net PnL.
+ * @param {Object} trade
+ * @param {Array<{time: number, close: number, high: number, low: number}>} candles - Oldest first, time = open in seconds
+ * @param {number} contractValue - Coins per contract; order_size counts contracts
+ * @param {number} step - Candle length in ms
+ * @returns {Array<{time: number, close: number, high: number, low: number, pnl: number, state: 'before'|'open'|'exited'|'closed'}>}
+ */
+export function buildReplay(trade, candles, contractValue, step, now = Date.now()) {
+  const fills = getTradeFills(trade);
+  const closed = trade.status === 'CLOSED';
+  const direction = ['buy', 'long'].includes(String(trade.entry_side).toLowerCase()) ? 1 : -1;
+  const value = (price, entry, size) => (price - entry) * direction * size * contractValue;
+  let next = 0;
+  let size = 0;
+  let entry = 0;
+  let realized = 0;
+
+  return candles.map(({ time: opened, close, high, low }, i) => {
+    const time = Math.min(opened * 1000 + step, now);
+    // Price history can stop before the recorded exit, so the last candle settles a closed trade
+    const until = closed && i === candles.length - 1 ? Infinity : time;
+    for (; fills[next]?.time <= until; next += 1) {
+      const fill = fills[next];
+      if (fill.type === 'entry') {
+        entry = size + fill.size > 0 ? (entry * size + fill.price * fill.size) / (size + fill.size) : fill.price;
+        size += fill.size;
+      } else {
+        const sold = Math.min(size, fill.size);
+        realized += fill.pnl ?? value(fill.price, entry, sold);
+        size -= sold;
+      }
+    }
+    const done = next === fills.length;
+    const state = next === 0 ? 'before' : closed && done ? 'closed' : size === 0 && done ? 'exited' : 'open';
+    const pnl = state === 'closed' ? getTradeNetPnL(trade) : realized + value(close, entry, size);
+    return { time, close, high, low, pnl, state };
+  });
+}

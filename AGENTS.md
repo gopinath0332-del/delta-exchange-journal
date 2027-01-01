@@ -5,8 +5,8 @@ Guide for AI coding agents (Claude Code, Codex, Cursor, Copilot, …) and new co
 
 A single-page trading journal for Delta Exchange trades: Vue 3 + Vite, data in Firebase
 Firestore (real-time `onSnapshot`), charts with Chart.js. There is no backend of our own;
-the browser talks to Firestore directly. It deploys to GitHub Pages (under
-`/delta-exchange-journal/`) and Vercel (at `/`); `vite.config.js` picks the `base` for each.
+the browser talks to Firestore directly, and to Delta's public API for trade replay prices.
+It deploys to GitHub Pages (under `/delta-exchange-journal/`) and Vercel (at `/`); `vite.config.js` picks the `base` for each.
 
 ## Commands
 
@@ -45,6 +45,7 @@ src/
     formatters.js         display formatting (currency, prices, dates via Luxon, %, side)
     chartKit.js           Chart.js setup: useChart(), tooltip(), moneyAxis(), timeAxis(), barLabels()
     chartTheme.js         chart colours read from the CSS variables
+    priceHistory.js       candles and contract values from Delta's public API, for TradeReplay.vue
     useMonthFilter.js     month picker state shared by the Overview cards
   components/             pages (Dashboard, Analytics, AllTrades, CalendarView) and charts/widgets
   assets/styles/index.css global design tokens + utility classes (imported in main.js)
@@ -91,6 +92,8 @@ Routes: `/dashboard` (default), `/analytics`, `/trades`, `/calendar`. To add a p
   `order_size`, and an optional `events[]` with `{action, pnl, order_size}` for partial or
   milestone exits. Docs in the `options` collection are normalised in `tradeService.js`
   (`underlying` becomes `symbol`, `realized_pnl` becomes `pnl`).
+- **Order size is in contracts**, not coins. Price PnL is `(exit - entry) * order_size * contract_value`;
+  the contract value is not stored on the trade, so read it with `fetchContractValue(symbol)`.
 - **PnL:** use `getTradeGrossPnL` / `getTradeNetPnL` / `getTradeRealizedPnL` /
   `getTradeUnrealizedPnL`, never `trade.pnl` directly. When `events` exist, they win over
   `trade.pnl`. Fees count as a cost whatever their stored sign; funding is signed cash flow.

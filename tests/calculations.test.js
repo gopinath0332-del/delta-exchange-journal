@@ -25,6 +25,9 @@ import {
   calculateDrawdown,
   calculateMaxDrawdown,
   calculatePnLBySymbol,
+  getTradeFills,
+  getReplayWindow,
+  buildReplay,
 } from '../src/utils/calculations.js';
 
 test('uses event exit PnL for gross PnL on partial and multiple exits', () => {
@@ -309,4 +312,62 @@ test('groups closed trades by strategy, with unnamed ones under Unknown', () => 
     rows.map((r) => [r.strategy_name, r.tradeCount, r.pnl, r.winRate]),
     [['ema', 2, 20, 50], ['Unknown', 1, 5, 100]]
   );
+});
+
+const HOUR = 3600000;
+const T0 = Date.UTC(2026, 0, 1);
+const at = (hours) => new Date(T0 + hours * HOUR);
+const hourly = (closes) => closes.map((close, i) => ({ time: T0 / 1000 + i * 3600, close, high: close + 1, low: close - 1 }));
+const replay = (trade, closes, contractValue = 1, now = T0 + 1000 * HOUR) =>
+  buildReplay(trade, hourly(closes), contractValue, HOUR, now);
+
+test('replay follows a long through a partial exit and ends on the journal net PnL', () => {
+  const trade = {
+    status: 'CLOSED', entry_side: 'buy', entry_price: 100, order_size: 10, trading_fees: 2, funding_charges: -1,
+    entry_timestamp: at(1.5), exit_timestamp: at(4.5),
+    events: [
+      { action: 'ENTRY_LONG', price: 100, order_size: 10, timestamp: at(1.5) },
+      { action: 'EXIT_LONG_PARTIAL', price: 120, order_size: 5, pnl: 10, timestamp: { toDate: () => at(2.5) } },
+      { action: 'EXIT_LONG', price: 130, order_size: 5, pnl: 15, timestamp: at(4.5).toISOString() },
+    ],
+  };
+  const frames = replay(trade, [90, 110, 120, 140, 130, 500], 0.1);
+  assert.deepEqual(frames.map((f) => f.pnl), [0, 10, 20, 30, 22, 22]);
+  assert.deepEqual(frames.map((f) => f.state), ['before', 'open', 'open', 'open', 'closed', 'closed']);
+  assert.deepEqual(getTradeFills(trade).map((f) => f.type), ['entry', 'partial', 'exit']);
+});
+
+test('replay gains on a short when price falls, and works without events', () => {
+  const trade = {
+    status: 'CLOSED', entry_side: 'sell', entry_price: 100, exit_price: 80, order_size: 2, pnl: 40,
+    entry_timestamp: at(0.5), exit_timestamp: at(2.5),
+  };
+  assert.deepEqual(replay(trade, [90, 110, 80]).map((f) => f.pnl), [20, -20, 40]);
+  // entry and exit inside one candle
+  assert.equal(replay({ ...trade, exit_timestamp: at(0.7) }, [90]).at(-1).state, 'closed');
+  // price history that stops before the exit still ends closed
+  assert.equal(replay(trade, [90, 110]).at(-1).pnl, 40);
+});
+
+test('replay of a partly closed trade keeps the open remainder and runs to now', () => {
+  const trade = {
+    status: 'PARTIAL_CLOSED', entry_side: 'long', entry_price: 100, order_size: 4,
+    entry_timestamp: at(0.5), exit_timestamp: at(1.5),
+    events: [{ action: 'MILESTONE_EXIT', price: 110, order_size: 1 }],
+  };
+  const now = T0 + 2.5 * HOUR;
+  const frames = replay(trade, [100, 110, 120], 1, now);
+  assert.deepEqual(frames.map((f) => f.pnl), [0, 40, 70]);
+  assert.equal(frames.at(-1).time, now);
+  assert.equal(frames.at(-1).state, 'open');
+  assert.equal(getReplayWindow(trade, now).end, now);
+});
+
+test('replay window picks a candle size from the time held', () => {
+  const held = (hours) => getReplayWindow({
+    status: 'CLOSED', entry_price: 1, entry_timestamp: at(0), exit_timestamp: at(hours),
+  }, T0 + 1e6 * HOUR);
+  assert.deepEqual([1, 10, 100, 24 * 365].map((h) => held(h).resolution), ['1m', '5m', '1h', '1d']);
+  assert.equal(held(100).start, T0 - 10 * HOUR);
+  assert.equal(held(100).end, T0 + 110 * HOUR);
 });

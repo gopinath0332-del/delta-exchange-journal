@@ -24,6 +24,10 @@
       <p class="small">{{ summary }}</p>
     </div>
 
+    <button v-if="replayable && canReplay" type="button" class="btn" @click="$emit('replay')">
+      <AppIcon name="play" class="icon-sm" />Replay trade
+    </button>
+
     <section v-for="section in sections" :key="section.title">
       <h3 v-if="!compact">{{ section.title }}</h3>
       <dl class="kv">
@@ -85,13 +89,22 @@ export default {
       type: String,
       default: '',
     },
+    // Futures only: options have no candles to replay
+    replayable: {
+      type: Boolean,
+      default: false,
+    },
   },
-  emits: ['close', 'edit', 'copy'],
+  emits: ['close', 'edit', 'copy', 'replay'],
   setup(props) {
     const isOpen = computed(() => props.trade.status === 'OPEN');
     const status = computed(
       () => ({ OPEN: 'Open', PARTIAL_CLOSED: 'Partial', CLOSED: 'Closed' })[props.trade.status] ?? props.trade.status
     );
+    const canReplay = computed(() => {
+      const t = props.trade;
+      return Boolean(t.symbol && t.entry_timestamp && t.entry_price) && formatPosition(t.entry_side) !== '—';
+    });
     const netPnL = computed(() => getTradePnL(props.trade));
     const held = computed(() =>
       props.trade.days_held != null
@@ -179,7 +192,7 @@ export default {
         .filter((section) => section.rows.length);
     });
 
-    return { isOpen, status, netPnL, summary, sections, formatSignedCurrency, pnlClass };
+    return { isOpen, status, canReplay, netPnL, summary, sections, formatSignedCurrency, pnlClass };
   },
 };
 </script>

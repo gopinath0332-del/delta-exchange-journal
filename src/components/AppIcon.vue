@@ -16,6 +16,8 @@ const paths = {
   prev: 'm14 6-6 6 6 6',
   next: 'm10 6 6 6-6 6',
   filter: 'M4 7h16M7 12h10M10 17h4',
+  play: 'M8 5l11 7-11 7z',
+  pause: 'M9 5v14M15 5v14',
 };
 
 export default {
